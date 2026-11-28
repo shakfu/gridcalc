@@ -139,6 +139,12 @@ Open tasks, ordered by priority within each section. Resolved items live in CHAN
 
 - [ ] **More model backends: CVXPY and NEOS.** Undecided whether either is wanted (`docs/dev/crosstab-model.md`). CVXPY solves in-process, so it would confine like the builtin backend. NEOS sends the workbook's data to a third-party server and needs network access, which every backend denies; it would need consent on each solve.
 
+- [ ] **pyminizinc as a second MiniZinc driver, beside `minizinc` on PATH.** [pyminizinc](https://pypi.org/project/pyminizinc/) 0.1.0 links libminizinc 2.11 in-process and bundles Gecode and Chuffed. Its `run(args, model)` takes the `minizinc` command line, so `minizinc.py` stays as is; only the `mzn()` call in `_modelchild.py` and `minizinc_solvers()` would change. Keep PATH first: the wheel has no COIN-BC, and Gecode took 70 s on the beer model against CBC's 1 s. Open points:
+  - It requires Python 3.12+; gridcalc supports 3.10+.
+  - Import it before `_audit` is installed.
+  - Never pass `--<solver>-dll`: it names a library to `dlopen`.
+  - `minizinc_solvers()` would load libminizinc into the parent; it could run in the child instead.
+
 - [ ] **Integer + quadratic together.** HiGHS does not support integrality with a Hessian. Currently the combination is simply refused.
 
 - [ ] **HiGHS wheel size and build time.** Linux x86_64, Linux aarch64 and Windows AMD64 wheels build and pass the suite, including `test_opt.py` (Build and Publish run 34385123899). Build time and wheel size are unmeasured. `highs_extras` must stay a static lib -- the shared build dlopens it at runtime, which will not work from inside a wheel.

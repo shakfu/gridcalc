@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.16.0]
+
 ### Added
 
 - **Formula entry assistance in both frontends.** Typing a function, defined name, table or sheet name lists the matches; a sheet is quoted when its name needs it, and typing after an opening `'` completes one. Inside a structured reference it lists the table's columns and items (`#All`, `#This Row`, ...), escaped as Excel writes them; a bare `[@` reads the table holding the edited cell. The code block's functions are listed too, as `py.name` in HYBRID mode, as of the last recalculation; inside a call, the signature shows with the argument being typed marked. Tab completes. The terminal app shows this on the bottom line; the desktop app shows a list under the editor, moved up or left to stay inside the view, where Up and Down select and Enter still commits. Signatures are read from the functions themselves, so a parameter has gridcalc's name, not Excel's, and a function that takes any number of arguments shows `...`. Tab still commits when the token is already a defined name, a table name, a cell reference or `TRUE`/`FALSE`, so `=Rate` commits though `RATE` is a function. Tab on an ambiguous prefix such as `=S` no longer commits it.

@@ -11,7 +11,7 @@ import {
   type Ref,
 } from 'react'
 import { bridge } from '../bridge/api'
-import type { ModelBox, Viewport, ViewportCell } from '../bridge/types'
+import type { FormulaHint, ModelBox, Viewport, ViewportCell } from '../bridge/types'
 import { cellCss } from '../lib/cellstyle'
 import {
   CH,
@@ -77,6 +77,9 @@ interface GridProps {
 }
 
 const MIN_COL_W = 28
+// The completion list's tallest extent and one row of it, as styles.css sets them.
+const HINT_LIST_H = 214
+const HINT_ROW_H = 21
 // Rows and columns of canvas past the used cells, the cursor and the view.
 const SLACK_ROWS = 200
 const SLACK_COLS = 26
@@ -124,6 +127,8 @@ export function Grid({
     restoreCursor(start.current?.anchor, nrow, ncol),
   )
   const [editing, setEditing] = useState<Cursor | null>(null)
+  const editingRef = useRef(editing)
+  editingRef.current = editing
   // An edit started from the formula bar keeps its caret there; the in-cell
   // editor would otherwise autofocus and steal it mid-keystroke.
   const [editInBar, setEditInBar] = useState(false)
@@ -419,6 +424,41 @@ export function Grid({
   const pointing = useRef(false)
   const pendingCaret = useRef<number | null>(null)
 
+  // --- formula entry assistance ---
+  const [hint, setHint] = useState<FormulaHint | null>(null)
+  const [hintSel, setHintSel] = useState(0)
+  const hintSeq = useRef(0)
+  const hintKey = useRef('')
+  const hintList = useRef<HTMLUListElement>(null)
+  const hintEl = useRef<HTMLDivElement>(null)
+
+  // `forget` lets the next edit session ask again for the same text.
+  const closeHint = (forget = true) => {
+    hintSeq.current++
+    if (forget) hintKey.current = ''
+    setHint(null)
+  }
+
+  // Asked on every change and caret move; a reply to superseded text is dropped.
+  const askHint = (text: string, caret: number, at = editingRef.current ?? curRef.current) => {
+    const key = `${caret}|${text}`
+    if (key === hintKey.current) return
+    hintKey.current = key
+    const seq = ++hintSeq.current
+    if (!text.startsWith('=')) {
+      setHint(null)
+      return
+    }
+    bridge.formula_hint(text, caret, at.r, at.c).then(
+      (h) => {
+        if (seq !== hintSeq.current) return
+        setHint(h)
+        setHintSel(0)
+      },
+      () => {}, // assistance only: a failed lookup leaves the edit untouched
+    )
+  }
+
   const resetPoint = () => {
     pointStart.current = null
     pointLen.current = 0
@@ -452,6 +492,7 @@ export function Grid({
       setEditing(null)
       setEditInBar(false)
       resetPoint()
+      closeHint()
       await mutate('write cell', () => bridge.set_cell(cell.r, cell.c, editValueRef.current))
       await refresh()
       scrollEl.current?.focus()
@@ -466,6 +507,7 @@ export function Grid({
     setEditing(null)
     setEditInBar(false)
     resetPoint()
+    closeHint()
     scrollEl.current?.focus()
   }, [])
 
@@ -483,6 +525,50 @@ export function Grid({
     }
   }, [editValue])
 
+  const acceptHint = (i: number) => {
+    const el = activeEditor()
+    const cand = hint?.candidates[i]
+    if (!el || !hint || !cand) return
+    const v = editValueRef.current
+    const caret = hint.start + cand.insert.length
+    const next = v.slice(0, hint.start) + cand.insert + v.slice(el.selectionStart ?? v.length)
+    setEditValue(next)
+    resetPoint()
+    pendingCaret.current = caret
+    askHint(next, caret)
+  }
+
+  // Keys the open candidate list takes from the editor. Enter still commits.
+  const onHintKey = (e: KeyboardEvent<HTMLInputElement>): boolean => {
+    const n = hint?.candidates.length ?? 0
+    if (!n) return false
+    if (e.key === 'ArrowDown') setHintSel((i) => (i + 1) % n)
+    else if (e.key === 'ArrowUp') setHintSel((i) => (i + n - 1) % n)
+    else if (e.key === 'Tab') acceptHint(hintSel)
+    else if (e.key === 'Escape') closeHint(false)
+    else return false
+    e.preventDefault()
+    e.stopPropagation()
+    return true
+  }
+
+  // Keep the box inside the visible width: its own width is known only once drawn.
+  useLayoutEffect(() => {
+    const el = hintEl.current
+    if (!el) return
+    const base = Number(el.dataset.left)
+    const inGrid = el.offsetParent === canvasEl.current
+    const sc = scrollEl.current
+    const lo = inGrid && sc ? sc.scrollLeft + GW : 0
+    const hi = inGrid && sc ? sc.scrollLeft + sc.clientWidth : (el.offsetParent?.clientWidth ?? 0)
+    el.style.left = `${hi > 0 ? Math.max(lo, Math.min(base, hi - el.offsetWidth - 2)) : base}px`
+  })
+
+  useEffect(() => {
+    const item = hintList.current?.children[hintSel] as HTMLElement | undefined
+    item?.scrollIntoView?.({ block: 'nearest' })
+  }, [hintSel, hint])
+
   const inFormula = () => editing !== null && editValueRef.current.startsWith('=')
 
   const insertPointRef = (text: string) => {
@@ -495,6 +581,7 @@ export function Grid({
     const start = pointStart.current
     const v = editValueRef.current
     setEditValue(v.slice(0, start) + text + v.slice(start + pointLen.current))
+    closeHint()
     pointLen.current = text.length
     pendingCaret.current = start + pointLen.current
   }
@@ -1018,6 +1105,82 @@ export function Grid({
     return items
   }, [view, startLineSelect, selectLine])
 
+  const listOpen = editing !== null && (hint?.candidates.length ?? 0) > 0
+  const comboProps = {
+    role: 'combobox',
+    'aria-autocomplete': 'list',
+    'aria-expanded': listOpen,
+    'aria-controls': listOpen ? 'formula-hint-list' : undefined,
+    'aria-activedescendant': listOpen ? `formula-hint-${hintSel}` : undefined,
+  } as const
+
+  // Under the edited cell, or above it when the view has more room there.
+  const hintPlace = (at: Cursor) => {
+    const left = colX(at.c)
+    const below = CH + (at.r + 1) * CH + 4
+    const viewBottom = scroll.top + (scrollEl.current?.clientHeight ?? 0)
+    const n = hint?.candidates.length ?? 0
+    const need = listOpen ? Math.min(HINT_LIST_H, n * HINT_ROW_H + 6) : HINT_ROW_H + 4
+    const roomBelow = viewBottom - below
+    const roomAbove = at.r * CH - scroll.top - 4 // the header row covers the view's top
+    if (scrollEl.current?.clientHeight && roomBelow < need && roomAbove > roomBelow) {
+      return { left, top: CH + at.r * CH - 4, transform: 'translateY(-100%)' }
+    }
+    return { left, top: below }
+  }
+
+  // The candidate list, or with none the signature of the call being typed.
+  const hintBox = (style: { left: number; top: number | string; transform?: string }) => {
+    if (!editing || !hint || (!listOpen && !hint.call)) return null
+    const call = hint.call
+    return (
+      // A click here must not reach the grid, which reads it as pointing at a cell.
+      <div
+        ref={hintEl}
+        className="formula-hint"
+        style={style}
+        data-left={style.left}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        {listOpen ? (
+          <ul ref={hintList} id="formula-hint-list" role="listbox" aria-label="Completions">
+            {hint.candidates.map((c, i) => (
+              <li
+                key={c.name}
+                id={`formula-hint-${i}`}
+                role="option"
+                aria-selected={i === hintSel}
+                onMouseDown={(e) => {
+                  e.preventDefault() // keep focus in the editor
+                  acceptHint(i)
+                }}
+              >
+                <span className="hint-name">{c.signature || c.name}</span>
+                <span className="hint-summary">{c.kind === 'function' ? c.summary : c.kind}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          call && (
+            <div className="hint-call" role="status">
+              <span className="hint-name">
+                {call.name}(
+                {call.params.map((p, i) => (
+                  <span key={i}>
+                    {i > 0 && ', '}
+                    {i === call.active ? <b>{p}</b> : p}
+                  </span>
+                ))}
+                )
+              </span>
+              <span className="hint-summary">{call.summary}</span>
+            </div>
+          )
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="grid">
       <div className="formula-bar">
@@ -1048,6 +1211,7 @@ export function Grid({
           ref={barEl}
           className="formula-src"
           aria-label="Formula"
+          {...comboProps}
           value={editing ? editValue : source}
           onChange={(e) => {
             if (editing) {
@@ -1056,8 +1220,14 @@ export function Grid({
             } else {
               void beginEdit(cur.r, cur.c, e.target.value, true)
             }
+            askHint(e.target.value, e.target.selectionStart ?? e.target.value.length)
+          }}
+          onSelect={(e) => {
+            const el = e.currentTarget
+            if (editing) askHint(el.value, el.selectionStart ?? el.value.length)
           }}
           onKeyDown={(e) => {
+            if (onHintKey(e)) return
             if (e.key === 'Enter') {
               e.preventDefault()
               e.stopPropagation()
@@ -1070,6 +1240,7 @@ export function Grid({
             }
           }}
         />
+        {editInBar && hintBox({ left: barEl.current?.offsetLeft ?? 0, top: '100%' })}
       </div>
       <div
         className="grid-scroll"
@@ -1133,12 +1304,19 @@ export function Grid({
               aria-label={`Edit ${cellRef(editing.r, editing.c)}`}
               className="cell-editor"
               style={{ left: colX(editing.c), top: CH + editing.r * CH, width: colW(editing.c) }}
+              {...comboProps}
               value={editValue}
               onChange={(e) => {
                 setEditValue(e.target.value)
                 resetPoint()
+                askHint(e.target.value, e.target.selectionStart ?? e.target.value.length)
+              }}
+              onSelect={(e) => {
+                const el = e.currentTarget
+                askHint(el.value, el.selectionStart ?? el.value.length)
               }}
               onKeyDown={(e) => {
+                if (onHintKey(e)) return
                 if (e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape') {
                   e.preventDefault()
                   e.stopPropagation()
@@ -1150,6 +1328,7 @@ export function Grid({
               autoFocus
             />
           )}
+          {editing && !editInBar && hintBox(hintPlace(editing))}
         </div>
       </div>
     </div>

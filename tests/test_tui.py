@@ -4684,6 +4684,87 @@ def test_entry_keeps_15_digits_of_a_typed_number():
     assert g.cells[0][0].text == "12345678901234500"
 
 
+def _excel_grid():
+    g = Grid()
+    g.mode = Mode.EXCEL
+    g._apply_mode_libs()
+    return g
+
+
+def test_entry_tab_completes_a_function_name_then_commits():
+    from gridcalc.tui import entry
+
+    _setup_curses_constants()
+    stdscr = MockStdscr()
+    # Tab extends to SQRT (SQRTPI also matches), then adds "("; the last Tab commits.
+    stdscr.queue_getch(9, 9, ord("1"), ord(")"), 9)
+    g = _excel_grid()
+    entry(stdscr, g, UndoManager(), False, 0, initial_text="=sq")
+    assert g.cells[0][0].text == "=SQRT(1)"
+    assert (g.cc, g.cr) == (1, 0)
+
+
+def test_entry_tab_on_an_ambiguous_prefix_does_not_commit(monkeypatch):
+    from gridcalc.tui import entry
+
+    _setup_curses_constants()
+    monkeypatch.setattr(curses, "beep", lambda: None, raising=False)
+    stdscr = MockStdscr()
+    stdscr.queue_getch(9)  # then Esc, the mock's default
+    g = _excel_grid()
+    entry(stdscr, g, UndoManager(), False, 0, initial_text="=S")
+    assert g.cell(0, 0) is None or g.cell(0, 0).text == ""
+
+
+def test_entry_tab_commits_a_defined_name_that_prefixes_a_function():
+    from gridcalc.tui import entry
+
+    _setup_curses_constants()
+    stdscr = MockStdscr()
+    stdscr.queue_getch(9)
+    g = _excel_grid()
+    g.names = [NamedRange(name="Rate", c1=1, r1=0, c2=1, r2=0)]
+    entry(stdscr, g, UndoManager(), False, 0, initial_text="=Rate")
+    assert g.cells[0][0].text == "=Rate"
+
+
+def test_entry_tab_completes_a_column_of_the_cells_own_table():
+    from gridcalc.engine import Table
+    from gridcalc.tui import entry
+
+    _setup_curses_constants()
+    stdscr = MockStdscr()
+    stdscr.queue_getch(9, 10)  # Tab completes, Enter commits
+    g = _excel_grid()
+    g.tables = [Table("Sales", g.sheets[0].name, 0, 0, 1, 3, ["Region", "Amount"])]
+    g.cc, g.cr = 1, 2
+    entry(stdscr, g, UndoManager(), False, 0, initial_text="=[@Am")
+    assert g.cell(1, 2).text == "=[@Amount]"
+
+
+def test_entry_tab_commits_a_label_unchanged():
+    from gridcalc.tui import entry
+
+    _setup_curses_constants()
+    stdscr = MockStdscr()
+    stdscr.queue_getch(9)
+    g = _excel_grid()
+    entry(stdscr, g, UndoManager(), True, 0, initial_text="sq")
+    assert g.cells[0][0].text == "sq"
+
+
+def test_entry_shows_the_signature_of_the_open_call():
+    from gridcalc.tui import entry
+
+    _setup_curses_constants()
+    stdscr = MockStdscr()
+    shown = []
+    stdscr.addnstr = lambda y, x, s, n, *a: shown.append(s)
+    entry(stdscr, _excel_grid(), UndoManager(), False, 0, initial_text="=VLOOKUP(A1,")
+    assert any(s.startswith("VLOOKUP(lookup, table, col_idx, [approx])") for s in shown)
+    assert "table" in shown
+
+
 class TestBackgroundSolve:
     """`:solve` runs on a worker thread; the main loop writes the result."""
 

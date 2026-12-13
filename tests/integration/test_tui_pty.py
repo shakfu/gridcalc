@@ -269,6 +269,17 @@ def test_tab_completes_help_and_help_lists_commands(tui_session) -> None:
     tui_session.wait_for("Format cells", timeout=4.0)
 
 
+def test_formula_entry_shows_a_signature_and_tab_completes(tui_session) -> None:
+    """Typing a call shows its signature on the bottom line, and Tab completes
+    a function name: `=sqrtp` becomes `=SQRTPI(`, so A1 holds sqrt(2*pi)."""
+    tui_session.wait_for("[HYBRID]", timeout=5.0)
+    tui_session.send("=VLOOKUP(")
+    tui_session.wait_for("[approx]", timeout=4.0)
+    tui_session.send("\x1b")
+    tui_session.send("=sqrtp\t2)\n")
+    tui_session.wait_for("2.5066", timeout=4.0)
+
+
 # -- session safety: resize, Ctrl-C, terminals without capabilities --
 
 

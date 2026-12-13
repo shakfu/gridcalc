@@ -3,9 +3,9 @@
 import pytest
 
 from gridcalc import commands as shared
-from gridcalc.engine import Grid, NamedRange
+from gridcalc.engine import Grid, Mode, NamedRange
 from gridcalc.tui.commands import _ARG_ALIASES, VIEW_BY_NAME, VIEW_COMMANDS
-from gridcalc.tui.completion import command_names, complete, help_lines
+from gridcalc.tui.completion import command_names, complete, formula_hint, help_lines
 
 
 @pytest.fixture
@@ -152,3 +152,41 @@ def test_arg_alias_help_points_at_its_command():
 
 def test_unknown_topic():
     assert help_lines("nosuch") is None
+
+
+# -- formula entry hint line --
+
+
+@pytest.fixture
+def xg(g):
+    g.mode = Mode.EXCEL
+    g._apply_mode_libs()
+    return g
+
+
+def test_hint_line_lists_candidates(xg):
+    assert formula_hint("=COUNTI", xg, 80) == ("COUNTIF  COUNTIFS", 0, 0)
+
+
+def test_hint_line_truncates_a_long_listing(xg):
+    text, _, _ = formula_hint("=S", xg, 30)
+    assert len(text) == 30 and text.endswith(" ...")
+
+
+def test_hint_line_shows_the_signature_of_a_single_candidate(xg):
+    assert formula_hint("=VLOO", xg, 80)[0] == "VLOOKUP(lookup, table, col_idx, [approx])"
+
+
+def test_hint_line_marks_the_active_argument(xg):
+    text, lo, hi = formula_hint("=VLOOKUP(A1, B1:C9,", xg, 200)
+    assert text.startswith("VLOOKUP(lookup, table, col_idx, [approx])")
+    assert text[lo:hi] == "col_idx"
+
+
+def test_hint_line_marks_nothing_past_the_last_argument(xg):
+    _, lo, hi = formula_hint("=PMT(1,2,3,4,5,6", xg, 200)
+    assert lo == hi
+
+
+def test_hint_line_is_empty_for_a_label(xg):
+    assert formula_hint("VLOO", xg, 80) == ("", 0, 0)

@@ -1081,6 +1081,39 @@ def test_set_format_clamps_an_out_of_bounds_rectangle() -> None:
     assert g.cell(0, 0).bold == 1
 
 
+# -- formula entry assistance -------------------------------------------
+
+
+def test_formula_hint_is_json_shaped() -> None:
+    import json
+
+    g = _grid()
+    out = Api(g).formula_hint("=ab")
+    assert out["start"] == 1
+    assert "ABS" in [c["name"].upper() for c in out["candidates"]]
+    assert set(out["candidates"][0]) == {"name", "kind", "insert", "signature", "summary"}
+    json.dumps(out)
+
+
+def test_formula_hint_reads_the_edited_cells_table() -> None:
+    from gridcalc.engine import Table
+
+    g = _grid()
+    g.tables = [Table("Sales", g.sheets[0].name, 0, 0, 1, 3, ["Region", "Amount"])]
+    api = Api(g)
+    assert [c["insert"] for c in api.formula_hint("=[@Am", None, 2, 1)["candidates"]] == [
+        "@Amount]"
+    ]
+    assert api.formula_hint("=[@Am", None, 9, 9)["candidates"] == ()
+
+
+def test_formula_hint_reports_the_call_at_the_caret() -> None:
+    call = Api(_grid()).formula_hint("=round(1, 2)", 9)["call"]
+    assert (call["name"].lower(), call["active"]) == ("round", 1)
+    empty = Api(_grid()).formula_hint("", None)
+    assert (empty["start"], list(empty["candidates"]), empty["call"]) == (0, [], None)
+
+
 # -- search -------------------------------------------------------------
 
 

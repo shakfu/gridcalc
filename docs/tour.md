@@ -1,6 +1,6 @@
 # Quick tour
 
-Cells hold a number, a label (any string not prefixed with `=`), or a formula (prefixed with `=`). Arrow keys move; `Enter` commits and moves down; `Tab` commits and moves right.
+Cells hold a number, a label (any string not prefixed with `=`), or a formula (prefixed with `=`). Arrow keys move; `Enter` commits and moves down; `Tab` commits and moves right. While a formula is typed, the bottom line lists matching functions, names, sheets, tables and table columns, or the signature of the call being typed, and `Tab` first completes an unfinished name.
 
 This guide shows the terminal frontend, but the model, formulas, file format, and most commands are the same in the [desktop app](desktop.md).
 

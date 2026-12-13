@@ -21,6 +21,8 @@ In-cell and formula-bar editing, keyboard navigation, rectangular selection by d
 
 **Formula point mode** works as it does in the terminal: while typing a `=` formula, clicking or dragging on the grid inserts the reference at the caret.
 
+**Formula completion**: typing a function, defined name, table or sheet name in a formula opens a list under the editor. Near the bottom or right edge of the view it moves up or left to stay visible. Inside `Table[` it lists the table's columns and items. Up and Down select, Tab or a click inserts, Escape closes the list, and Enter commits the formula as typed. Inside a call, the function's signature shows with the current argument marked.
+
 ## Command palette and find
 
 **Ctrl-K opens a command palette** over the whole command set, matched on subsequences (`fld` finds `Fill down`). It is the home for commands no menu would justify -- column width, named ranges, sort, formula mode, freeze panes, manual recalculation -- and prompts for arguments the way the `:` line does.

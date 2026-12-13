@@ -1,4 +1,4 @@
-"""Tab completion and `:help` text for the `:` line.
+"""Tab completion and `:help` text for the `:` line, and the formula entry hint.
 
 Both read the shared registry (`gridcalc.commands`) and the view-owned table
 (`tui.commands.VIEW_COMMANDS`), so a command added to either is completed and
@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 
 from .. import commands as shared
+from .. import formulahelp
 from ..display import fmt_float
 from ..engine import Grid
 from .commands import _ARG_ALIASES, _FORMAT_OPTIONS, VIEW_BY_NAME, VIEW_COMMANDS
@@ -134,6 +135,32 @@ def complete(buf: str, g: Grid) -> tuple[str, list[str]]:
     if len(common) > len(token):
         return before + sep + common, cands
     return buf, cands
+
+
+def formula_hint(
+    buf: str, g: Grid, width: int, cell: tuple[int, int] | None = None
+) -> tuple[str, int, int]:
+    """The hint line for formula buffer ``buf``: its text, and the span to embolden.
+
+    Lists the candidates for the name being typed. With none, shows the
+    signature of the enclosing call; the span is the argument being typed.
+    """
+    h = formulahelp.hint(g, buf, cell=cell)
+    if len(h.candidates) == 1:
+        c = h.candidates[0]
+        return (c.signature or c.name)[:width], 0, 0
+    if h.candidates:
+        listing = "  ".join(c.name for c in h.candidates)
+        if len(listing) > width:
+            listing = listing[: max(0, width - 4)] + " ..."
+        return listing, 0, 0
+    if h.call is None:
+        return "", 0, 0
+    params = h.call.params
+    start = len(h.call.name) + 1 + sum(len(p) + 2 for p in params[: max(h.call.active, 0)])
+    end = start + len(params[h.call.active]) if h.call.active >= 0 else start
+    text = h.call.signature + (f"  {h.call.summary}" if h.call.summary else "")
+    return text[:width], min(start, width), min(end, width)
 
 
 def _aliases(name: str) -> list[str]:

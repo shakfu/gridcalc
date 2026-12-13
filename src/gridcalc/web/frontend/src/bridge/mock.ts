@@ -31,7 +31,15 @@ import type {
   ModelBox,
   DataItemInfo,
   TableInfo,
+  FormulaHint,
 } from './types'
+
+const MOCK_FUNCTIONS: Record<string, string[]> = {
+  IF: ['condition', 'true_val', '[false_val]'],
+  SUM: ['x', '...'],
+  SUMIF: ['rng', 'criteria', '[sum_rng]'],
+  VLOOKUP: ['lookup', 'table', 'col_idx', '[approx]'],
+}
 
 const colLetter = (c: number): string => {
   let s = ''
@@ -511,6 +519,35 @@ export function installMockBridge(): void {
       },
       set_global_format: async () => touch(),
       cell_source: async (r: number, c: number): Promise<string> => cells.get(key(r, c)) ?? '',
+      // A stand-in for `gridcalc.formulahelp`: prefix completion over four
+      // functions, and the signature of the innermost open call.
+      formula_hint: async (text: string, caret?: number): Promise<FormulaHint> => {
+        const head = text.slice(0, caret ?? text.length)
+        const token = /(?<![A-Za-z0-9_.!:$])[A-Za-z_][A-Za-z0-9_.]*$/.exec(head)
+        const candidates = !head.startsWith('=') || !token
+          ? []
+          : Object.keys(MOCK_FUNCTIONS)
+              .filter((n) => n.startsWith(token[0].toUpperCase()))
+              .map((n) => ({
+                name: n,
+                kind: 'function' as const,
+                insert: `${n}(`,
+                signature: `${n}(${MOCK_FUNCTIONS[n].join(', ')})`,
+                summary: '',
+              }))
+        const open: [string, number][] = []
+        for (let i = 1; i < head.length; i++) {
+          if (head[i] === '(') open.push([/[A-Za-z_.]*$/.exec(head.slice(0, i))![0].toUpperCase(), 0])
+          else if (head[i] === ')') open.pop()
+          else if (head[i] === ',' && open.length) open[open.length - 1][1] += 1
+        }
+        const [name, arg] = open[open.length - 1] ?? ['', 0]
+        const params = MOCK_FUNCTIONS[name]
+        const call = params
+          ? { name, params, active: Math.min(arg, params.length - 1), summary: '' }
+          : null
+        return { start: token ? token.index : 0, candidates, call }
+      },
       set_cell: async (r: number, c: number, text: string) => {
         snap()
         if (text) cells.set(key(r, c), text)

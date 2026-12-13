@@ -26,7 +26,7 @@ import sys
 from collections.abc import Callable
 from typing import Any, cast
 
-from .. import __version__
+from .. import __version__, formulahelp
 from .. import commands as shared
 from ..cli import add_headless_arguments, is_headless
 from ..cli import run as cli_run
@@ -81,7 +81,7 @@ from .commands import (
     solve_indicator,
     trust_prompt,
 )
-from .completion import complete
+from .completion import complete, formula_hint
 from .objedit import _build_formula, _fmt_val, obj_editor
 from .osclip import SystemClipboard
 from .render import GW, _paint_label_overflow, draw, init_colors, vcols, vrows
@@ -196,6 +196,7 @@ def entry(
     buf = initial_text
     origc, origr = g.cc, g.cr
     picking = False
+    hinted = False
     refstart = 0
     pc, pr = 0, 0
     g.mc = -1
@@ -216,10 +217,32 @@ def entry(
             g.cr = origr
         stdscr.addnstr(1, 0, f"> {buf}_", curses.COLS - 1)
         stdscr.clrtoeol()
+        width = curses.COLS - 1
+        hint, bold0, bold1 = ("", 0, 0) if label else formula_hint(buf, g, width, (origc, origr))
+        if hinted and not hint and not picking:
+            draw(stdscr, g, "ENTRY", "")  # restore the bottom line the hint covered
+            stdscr.addnstr(1, 0, f"> {buf}_", curses.COLS - 1)
+        hinted = bool(hint)
+        if hint:
+            y = curses.LINES - 1
+            stdscr.addnstr(y, 0, hint, curses.COLS - 1)
+            stdscr.clrtoeol()
+            if bold1 > bold0:
+                stdscr.addnstr(y, bold0, hint[bold0:bold1], bold1 - bold0, curses.A_BOLD)
         stdscr.refresh()
         ch = stdscr.getch()
 
         action = _action_for("entry", ch)
+        # Tab completes an unfinished function or name; otherwise it commits below.
+        if (action == "commit_and_advance_col" or ch == 9) and not label and not picking:
+            completed, found = formulahelp.complete(g, buf, (origc, origr))
+            if found.candidates:
+                if completed != buf and len(completed) < MAXIN:
+                    buf = completed
+                else:
+                    with contextlib.suppress(curses.error):
+                        curses.beep()
+                continue
         if action == "cancel" or ch == 27:
             g.cc = origc
             g.cr = origr

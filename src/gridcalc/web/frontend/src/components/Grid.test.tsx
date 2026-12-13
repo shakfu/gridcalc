@@ -1,4 +1,5 @@
 import { createRef } from 'react'
+import { vi } from 'vitest'
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Grid, type GridHandle } from './Grid'
@@ -551,4 +552,94 @@ describe('a long label runs on over empty cells to its right', () => {
     expect(widthOf(container, 'before a blank')).toBe(8 * CW) // to the window's edge
     vi.restoreAllMocks()
   })
+})
+
+// --- formula entry assistance ---
+
+async function typeFormula(text: string) {
+  const utils = renderGrid()
+  await waitFor(() => utils.cells().getByText('gridcalc demo'))
+  utils.scroll.focus()
+  const user = userEvent.setup()
+  await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}') // F1, empty
+  await user.keyboard(text)
+  await waitFor(() => expect(utils.cellEditor()).toBeInTheDocument())
+  return { ...utils, user }
+}
+
+test('typing a function prefix lists the matching functions', async () => {
+  const { container, cellEditor } = await typeFormula('=su')
+  const list = await waitFor(() => within(container).getByRole('listbox'))
+  const options = within(list).getAllByRole('option')
+  expect(options.map((o) => o.textContent)).toEqual(['SUM(x, ...)', 'SUMIF(rng, criteria, [sum_rng])'])
+  expect(options[0]).toHaveAttribute('aria-selected', 'true')
+  expect(cellEditor()).toHaveAttribute('aria-expanded', 'true')
+  expect(cellEditor()).toHaveAttribute('aria-activedescendant', options[0].id)
+})
+
+test('Tab accepts the selected completion instead of committing', async () => {
+  const { container, cellEditor, user } = await typeFormula('=su')
+  await waitFor(() => within(container).getByRole('listbox'))
+  await user.keyboard('{ArrowDown}{Tab}')
+  await waitFor(() => expect(cellEditor().value).toBe('=SUMIF('))
+  // The list gives way to the signature, with the argument being typed marked.
+  await waitFor(() => expect(container.querySelector('.hint-call b')).toHaveTextContent('rng'))
+  expect(within(container).queryByRole('listbox')).not.toBeInTheDocument()
+})
+
+test('the signature follows the argument being typed', async () => {
+  const { container } = await typeFormula('=VLOOKUP(A1,B1:C9,')
+  await waitFor(() => expect(container.querySelector('.hint-call b')).toHaveTextContent('col_idx'))
+})
+
+test('Escape closes the list and keeps the edit; Enter commits what was typed', async () => {
+  const { container, cellEditor, user } = await typeFormula('=su')
+  await waitFor(() => within(container).getByRole('listbox'))
+  await user.keyboard('{Escape}')
+  expect(within(container).queryByRole('listbox')).not.toBeInTheDocument()
+  expect(cellEditor().value).toBe('=su')
+  await user.keyboard('{Enter}')
+  await waitFor(async () => expect(await bridge.cell_source(0, 5)).toBe('=su')) // F1
+})
+
+test('clicking a completion inserts it', async () => {
+  const { container, cellEditor } = await typeFormula('=vl')
+  const option = await waitFor(() => within(container).getByRole('option'))
+  fireEvent.mouseDown(option)
+  await waitFor(() => expect(cellEditor().value).toBe('=VLOOKUP('))
+})
+
+test('a label gets no completions', async () => {
+  const { container, cellEditor, user } = await typeFormula('su')
+  await user.keyboard('m')
+  expect(cellEditor().value).toBe('sum')
+  expect(within(container).queryByRole('listbox')).not.toBeInTheDocument()
+})
+
+test('the formula bar offers the same completions', async () => {
+  const { container, cells } = renderGrid()
+  await waitFor(() => cells().getByText('gridcalc demo'))
+  const bar = container.querySelector('.formula-src') as HTMLInputElement
+  const user = userEvent.setup()
+  await user.clear(bar)
+  await user.type(bar, '=i')
+  await waitFor(() => within(container).getByRole('option'))
+  await user.keyboard('{Tab}')
+  await waitFor(() => expect(bar.value).toBe('=IF('))
+})
+
+test('the hint request carries the edited cell, and non-functions show their kind', async () => {
+  const spy = vi.fn(async () => ({
+    start: 2,
+    call: null,
+    candidates: [
+      { name: 'Amount', kind: 'column' as const, insert: '@Amount]', signature: '', summary: '' },
+      { name: '#All', kind: 'item' as const, insert: '#All]', signature: '', summary: '' },
+    ],
+  }))
+  window.pywebview!.api.formula_hint = spy
+  const { container } = await typeFormula('=[[') // `[[` types one `[`
+  const options = await waitFor(() => within(container).getAllByRole('option'))
+  expect(options.map((o) => o.textContent)).toEqual(['Amountcolumn', '#Allitem'])
+  expect(spy).toHaveBeenLastCalledWith('=[', 2, 0, 5) // F1
 })

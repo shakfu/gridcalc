@@ -55,7 +55,7 @@ Cell entry buffer. Printable chars always self-insert; only the non-printable ac
 |--------------------------|-----------------------------------------------------------------------|
 | `cancel`                 | Discard the buffer, restore the cursor to its origin, exit entry.     |
 | `commit_and_advance_row` | Write the buffer, advance one row down (clamped at `NROW - 1`).       |
-| `commit_and_advance_col` | Write the buffer, advance one column right (clamped at `NCOL - 1`).   |
+| `commit_and_advance_col` | Complete an unfinished function or name in a formula; otherwise write the buffer and advance one column right (clamped at `NCOL - 1`). |
 | `delete_back`            | Delete the last character of the buffer.                              |
 
 ### `[keys.visual]`

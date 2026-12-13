@@ -168,6 +168,30 @@ export interface SearchResult {
   truncated: boolean
 }
 
+// Formula entry assistance (`gridcalc.formulahelp`). A candidate's `insert`
+// replaces the text from `start` to the caret.
+export interface FormulaCandidate {
+  name: string
+  kind: 'function' | 'name' | 'table' | 'column' | 'item' | 'sheet'
+  insert: string
+  signature: string
+  summary: string
+}
+
+// `active` indexes `params`, or is -1 past the last one.
+export interface FormulaCall {
+  name: string
+  params: string[]
+  active: number
+  summary: string
+}
+
+export interface FormulaHint {
+  start: number
+  candidates: FormulaCandidate[]
+  call: FormulaCall | null
+}
+
 // One entry of the shared command registry (`gridcalc.commands`), as data.
 // The palette renders whatever arrives here, so a command registered on the
 // Python side needs no edit in this file beyond the shape it already has.
@@ -368,6 +392,7 @@ export interface PywebviewApi {
   viewport(r0: number, c0: number, rows: number, cols: number): Promise<Viewport>
   stats(r0: number, c0: number, r1: number, c1: number): Promise<Stats>
   cell_source(r: number, c: number): Promise<string>
+  formula_hint(text: string, caret?: number, r?: number, c?: number): Promise<FormulaHint>
   set_cell(r: number, c: number, text: string): Promise<OkResult>
   clear_range(r0: number, c0: number, r1: number, c1: number): Promise<OkResult>
   set_format(

@@ -258,6 +258,7 @@ _MOCK_BRIDGE = """
       window.__calls.set_global_format.push(fmt); return touch();
     },
     cell_source: async (r, c) => cells.get(k(r, c)) || '',
+    formula_hint: async () => ({ start: 0, candidates: [], call: null }),
     set_cell: async (r, c, text) => {
       window.__calls.set_cell.push([r, c, text]);
       if (text) cells.set(k(r, c), text); else cells.delete(k(r, c));
@@ -462,6 +463,72 @@ def test_double_click_edits_and_commits_through_set_cell(page) -> None:
     page.wait_for_function("() => window.__calls.set_cell.length === 1")
     assert page.evaluate("() => window.__calls.set_cell[0]") == [3, 0, "Doohickey"]
     assert page.get_by_text("Doohickey").is_visible()
+
+
+def test_formula_completion_opens_under_the_editor_and_tab_accepts(page) -> None:
+    """In the built bundle the list is visible below the cell editor, and Tab
+    reaches it before the editor's own commit."""
+    page.evaluate(
+        """() => { window.pywebview.api.formula_hint = async (text) => ({
+            start: 1,
+            call: null,
+            candidates: text === '=su' ? [{ name: 'SUM', kind: 'function', insert: 'SUM(',
+                signature: 'SUM(x, ...)', summary: '' }] : [],
+        }) }"""
+    )
+    page.get_by_text("Widget").dblclick()  # A4
+    editor = page.locator(".cell-editor")
+    editor.fill("")
+    editor.press_sequentially("=su")
+    option = page.get_by_role("option", name="SUM(x, ...)")
+    option.wait_for(state="visible")
+    assert (
+        option.bounding_box()["y"] >= editor.bounding_box()["y"] + editor.bounding_box()["height"]
+    )
+    page.keyboard.press("Tab")
+    assert editor.input_value() == "=SUM("
+    assert page.evaluate("() => window.__calls.set_cell.length") == 0
+
+
+def test_formula_completion_opens_above_a_cell_at_the_bottom_of_the_view(page) -> None:
+    page.evaluate(
+        """() => { window.pywebview.api.formula_hint = async () => ({
+            start: 1,
+            call: null,
+            candidates: ['SUM', 'SUMIF', 'SUMIFS'].map((n) => ({ name: n, kind: 'function',
+                insert: n + '(', signature: n + '()', summary: '' })),
+        }) }"""
+    )
+    view = page.locator(".grid-scroll").bounding_box()
+    page.mouse.click(view["x"] + 120, view["y"] + view["height"] - 30)
+    page.keyboard.type("=su")
+    editor = page.locator(".cell-editor")
+    option = page.get_by_role("option", name="SUMIFS()")
+    option.wait_for(state="visible")
+    assert (
+        option.bounding_box()["y"] + option.bounding_box()["height"] <= editor.bounding_box()["y"]
+    )
+    assert option.bounding_box()["y"] >= view["y"]
+
+
+def test_formula_completion_stays_inside_the_right_edge_of_the_view(page) -> None:
+    page.evaluate(
+        """() => { window.pywebview.api.formula_hint = async () => ({
+            start: 1,
+            call: null,
+            candidates: [{ name: 'SUMPRODUCT', kind: 'function', insert: 'SUMPRODUCT(',
+                signature: 'SUMPRODUCT(array1, array2, array3, array4, array5)',
+                summary: 'Sums the products of corresponding entries.' }],
+        }) }"""
+    )
+    view = page.locator(".grid-scroll").bounding_box()
+    page.mouse.click(view["x"] + view["width"] - 40, view["y"] + 60)
+    page.keyboard.type("=su")
+    box = page.locator(".formula-hint")
+    box.wait_for(state="visible")
+    hb = box.bounding_box()
+    assert hb["x"] + hb["width"] <= view["x"] + view["width"]
+    assert hb["x"] >= view["x"]
 
 
 def test_delete_clears_the_active_cell(page) -> None:

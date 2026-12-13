@@ -37,6 +37,7 @@ CORE_MODULES = (
     "loader.py",
     "undo.py",
     "search.py",
+    "formulahelp.py",
     "commands.py",
     "opt.py",
     "goalseek.py",

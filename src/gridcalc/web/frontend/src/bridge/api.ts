@@ -101,6 +101,7 @@ export const bridge: PywebviewApi = {
   viewport: (r0, c0, rows, cols) => api().viewport(r0, c0, rows, cols),
   stats: (r0, c0, r1, c1) => api().stats(r0, c0, r1, c1),
   cell_source: (r, c) => api().cell_source(r, c),
+  formula_hint: (text, caret, r, c) => api().formula_hint(text, caret, r, c),
   set_cell: queued((r, c, text) => api().set_cell(r, c, text)),
   clear_range: queued((r0, c0, r1, c1) => api().clear_range(r0, c0, r1, c1)),
   set_format: queued((r0, c0, r1, c1, spec) => api().set_format(r0, c0, r1, c1, spec)),

@@ -3486,6 +3486,9 @@ class Grid:
         self.libs: list[str] = []
         self._module_errors: list[str] = []
         self.code_error: str | None = None
+        # The code block's functions as the last recalc defined them, for
+        # formula completion: bare names, called as `py.name` in HYBRID.
+        self.code_functions: dict[str, Any] = {}
         self._mode: Mode = Mode.PYTHON
         # Topological recalc bookkeeping. Workbook-wide dep graph keyed by
         # (sheet, c, r) 3-tuples; `sheet` is the sheet name, never None for
@@ -4111,6 +4114,7 @@ class Grid:
         # `builtins` handed to EXCEL/HYBRID evaluation, so a mode switch carried
         # them along. A copy costs one shallow dict per recalc.
         g = dict(self._eval_globals)
+        self.code_functions = {}
 
         if not self.python_trusted:
             from .formula.errors import ExcelError as _XE
@@ -4135,6 +4139,11 @@ class Grid:
                     self.code_error = None
                 except Exception as exc:  # noqa: BLE001
                     self.code_error = f"{type(exc).__name__}: {exc}"
+                self.code_functions = {
+                    k: v
+                    for k, v in g.items()
+                    if callable(v) and not k.startswith("_") and k not in self._eval_globals
+                }
         else:
             self.code_error = None
 
@@ -4350,6 +4359,8 @@ class Grid:
                     circ.err_msg = None
 
     def _build_py_registry(self) -> dict[str, Any]:
+        if self.mode == Mode.HYBRID:
+            self.code_functions = {}
         if self.mode != Mode.HYBRID or not self.code:
             self.code_error = None
             return {}
@@ -4371,6 +4382,7 @@ class Grid:
                 continue
             if callable(v):
                 registry[k] = v
+        self.code_functions = registry
         return registry
 
     def _build_named_ranges(self) -> dict[str, Any]:
@@ -6015,6 +6027,7 @@ class Grid:
         self.clear_all()  # also drops the workbook-wide dep graph
         self.names = []
         self.tables = []
+        self.code_functions = {}
         self.links = {}
         self.link_parts = []
         self.models = {}

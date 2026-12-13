@@ -672,6 +672,7 @@ table.sens tr.breakpoint td {
 }
 
 .formula-bar {
+  position: relative;
   display: flex;
   align-items: center;
   height: 26px;
@@ -950,6 +951,60 @@ table.sens tr.breakpoint td {
   font: inherit;
   outline: none;
   z-index: 15;
+}
+
+/* Completions and call signatures for the formula being typed. */
+.formula-hint {
+  position: absolute;
+  z-index: 20;
+  max-width: 560px;
+  background: var(--panel);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+}
+
+.formula-hint ul {
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  max-height: 208px;
+  overflow-y: auto;
+}
+
+.formula-hint li,
+.formula-hint .hint-call {
+  display: flex;
+  gap: 12px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.formula-hint li {
+  cursor: default;
+}
+
+.formula-hint li:hover {
+  background: var(--hover);
+}
+
+.formula-hint li[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+
+.formula-hint .hint-name {
+  font-variant-numeric: tabular-nums;
+}
+
+.formula-hint .hint-name b {
+  color: var(--accent);
+}
+
+.formula-hint .hint-summary {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* --- Stage / placeholder --------------------------------------------- */

@@ -66,6 +66,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import dataclasses
 import functools
 import importlib.util
 import inspect
@@ -77,7 +78,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
-from .. import __version__, goalseek, opt
+from .. import __version__, formulahelp, goalseek, opt
 from .. import commands as shared
 from ..display import cell_clip_value, cell_color, cell_right_aligned, cell_text
 from ..engine import (
@@ -264,6 +265,19 @@ class Api:
         if cl is None or cl.type == EMPTY:
             return ""
         return cl.text
+
+    def formula_hint(
+        self, text: str, caret: int | None = None, r: int | None = None, c: int | None = None
+    ) -> dict[str, Any]:
+        """Completions and the enclosing call's signature for a formula being typed.
+
+        A candidate's ``insert`` replaces ``text[start:caret]``. ``call`` is
+        None outside a known function; its ``active`` indexes ``params``, or
+        is -1 past the last one. ``(r, c)`` is the cell being edited, which
+        a bare `[Column]` reads the table of.
+        """
+        cell = (int(c), int(r)) if r is not None and c is not None else None
+        return dataclasses.asdict(formulahelp.hint(self._g, text or "", caret, cell))
 
     def set_cell(self, r: int, c: int, text: str) -> dict[str, Any]:
         """Write a cell's source, recalc, and report success.

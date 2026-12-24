@@ -125,14 +125,47 @@ def _text_problems(sh: Sheet) -> list[str]:
     return problems
 
 
+# What `import *` brings from the PuLP library besides the builtin subset's names.
+_PULP_STAR = ("clock", "const", "constants", "log", "permutation", "combination", "sparse", "time")
+
+
+def _replaced_items(sh: Sheet, g: Grid) -> list[str]:
+    """Data items the model reads after an `import *` has given their name another meaning."""
+    from . import lpmodel
+
+    if not g.data_items or sh.model_lang not in ("pulp", "pyomo", "cpsat"):
+        return []
+    try:
+        tree = ast.parse(sh.model_text)
+    except SyntaxError:
+        return []
+    exports = {
+        "pulp": {*lpmodel.__all__, *(_PULP_STAR if sh.model_backend == "pulp" else ())},
+        "pyomo.environ": {"value"},
+        "math": {n for n in dir(math) if not n.startswith("_")},
+    }
+    names = [n for n in ast.walk(tree) if isinstance(n, ast.Name)]
+    stored = {n.id for n in names if not isinstance(n.ctx, ast.Load)}
+    # A data item cannot be called, so `value(x)` means the imported function.
+    called = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    read = {n.id for n in names if id(n) not in called} - stored
+    return [
+        f"model on {sh.name}: line {n.lineno}: `from {n.module} import *` replaces the data item "
+        f"{name}; rename the item, or import only the names the model uses"
+        for n in ast.walk(tree)
+        if isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names)
+        for name in sorted(exports.get(n.module or "", set()) & read & g.data_items.keys())
+    ]
+
+
 def check_model(g: Grid) -> list[str]:
     """Static problems with the active sheet's model and the data items. Runs no model code."""
-    return _text_problems(g._active) + dataitems.validate(g)
+    return _text_problems(g._active) + _replaced_items(g._active, g) + dataitems.validate(g)
 
 
 def check_workbook(g: Grid) -> list[str]:
     """`check_model` over every sheet's model; empty when the workbook has neither."""
-    problems = [p for sh in g.sheets for p in _text_problems(sh)]
+    problems = [p for sh in g.sheets for p in _text_problems(sh) + _replaced_items(sh, g)]
     return problems + dataitems.validate(g) if g.data_items else problems
 
 

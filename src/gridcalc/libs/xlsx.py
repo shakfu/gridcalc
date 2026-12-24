@@ -2624,16 +2624,20 @@ def ANCHORARRAY(env: Any, *args: Any) -> Any:
     return env.get_spill(ref.c1, ref.r1, ref.sheet)
 
 
-def FORMULATEXT(env: Any, *args: Any) -> str | ExcelError:
-    """=FORMULATEXT(reference) -> the formula text of the (top-left) cell of
-    the reference, or #N/A if it holds no formula."""
+def FORMULATEXT(env: Any, *args: Any) -> str | Vec | ExcelError:
+    """=FORMULATEXT(reference) -> the formula text of the cell, or #N/A if it
+    holds no formula; per cell over a range."""
     if len(args) != 1:
         return ExcelError.VALUE
     ref = env.resolve_ref(args[0])
     if ref is None:
         return ExcelError.NA
-    txt = env.cell_formula_text(ref.c1, ref.r1, ref.sheet)
-    return txt if isinstance(txt, str) else ExcelError.NA
+    out: list[Any] = [
+        txt if isinstance(txt := env.cell_formula_text(c, r, ref.sheet), str) else ExcelError.NA
+        for r in range(ref.r1, ref.r2 + 1)
+        for c in range(ref.c1, ref.c2 + 1)
+    ]
+    return out[0] if len(out) == 1 else Vec(out, cols=ref.c2 - ref.c1 + 1)
 
 
 def AREAS(env: Any, *args: Any) -> int | ExcelError:
@@ -4988,6 +4992,11 @@ def ERFC(x: float) -> float:
 # -- Tier 4: text parsing --
 
 
+def _not_found(v: Any) -> str | ExcelError:
+    """``if_not_found`` as text: a blank cell is "". The default is #N/A."""
+    return v if isinstance(v, ExcelError) else _text(v)
+
+
 def _text_cut(
     after: bool,
     text: Any,
@@ -5042,7 +5051,9 @@ def _text_cut(
             matches.insert(0, (0, 0))
     k = inst - 1 if inst > 0 else len(matches) + inst
     if not 0 <= k < len(matches):
-        return if_not_found if if_not_found is not None else ExcelError.NA
+        if isinstance(if_not_found, Vec):
+            return Vec([_not_found(v) for v in if_not_found.data], cols=if_not_found.cols)
+        return _not_found(if_not_found)
     start, n = matches[k]
     return s[start + n :] if after else s[:start]
 
@@ -5053,7 +5064,7 @@ def TEXTBEFORE(
     instance: int = 1,
     match_mode: int = 0,
     match_end: int = 0,
-    if_not_found: Any = None,
+    if_not_found: Any = ExcelError.NA,
 ) -> Any:
     """=TEXTBEFORE(text, delimiter, [instance], [match_mode], [match_end], [if_not_found]).
 
@@ -5069,7 +5080,7 @@ def TEXTAFTER(
     instance: int = 1,
     match_mode: int = 0,
     match_end: int = 0,
-    if_not_found: Any = None,
+    if_not_found: Any = ExcelError.NA,
 ) -> Any:
     """=TEXTAFTER(text, delimiter, [instance], [match_mode], [match_end], [if_not_found])."""
     return _text_cut(True, text, delimiter, instance, match_mode, match_end, if_not_found)
@@ -5086,9 +5097,9 @@ def TEXTSPLIT(
     """=TEXTSPLIT(text, col_delim, [row_delim], [ignore_empty], [match_mode], [pad_with]).
 
     Returns a 1D ``Vec`` (rows flattened with ``cols`` set) of the split
-    parts. Multiple delimiters are supported as list/tuple.
+    parts. Multiple delimiters are supported as list/tuple. Short rows are
+    filled with ``pad_with``, or #N/A.
     """
-    _ = pad_with  # 2D padding not relevant for 1D-flattened output.
     s = _text(text)
     case_fold = bool(int(match_mode))
 
@@ -5118,14 +5129,14 @@ def TEXTSPLIT(
             return ExcelError.NA
         return Vec(list(parts), cols=len(parts))
     rows = _splitall(s, row_delimiter)
-    grid: list[list[str]] = [_splitall(r, col_delimiter) for r in rows]
+    grid: list[list[Any]] = [_splitall(r, col_delimiter) for r in rows]
     if int(ignore_empty):
         grid = [[c for c in row if c != ""] for row in grid]
         grid = [r for r in grid if r]
     if not grid:
         return ExcelError.NA
     n_cols = max(len(r) for r in grid)
-    pad = "" if pad_with is None else _text(pad_with)
+    pad = ExcelError.NA if pad_with is None else _text(pad_with)
     flat: list[Any] = []
     for r in grid:
         flat.extend(r + [pad] * (n_cols - len(r)))
@@ -5470,8 +5481,15 @@ def _linest_core(known_y: Any, known_x: Any, const: bool) -> dict[str, Any] | Ex
     }
 
 
+def _coefficient_row(fit: dict[str, Any], const: bool) -> list[float]:
+    """[m_k, ..., m_1, b], with b 0 when there is no constant."""
+    coeffs = fit["coeffs"]
+    return [*reversed(coeffs[: len(fit["keep"])]), coeffs[-1] if const else 0.0]
+
+
 def _linest_stats_matrix(fit: dict[str, Any], const: bool) -> list[list[Any]]:
-    """The 5-row LINEST stats matrix (columns m_k..m_1, b)."""
+    """The 5-row LINEST stats matrix (columns m_k..m_1, b). Without a constant,
+    b is 0 and its standard error #N/A."""
     design, red, keep = fit["design"], fit["red"], fit["keep"]
     ss_total, ss_residual = fit["ss_total"], fit["ss_residual"]
     n, p = len(design), len(red)
@@ -5487,11 +5505,8 @@ def _linest_stats_matrix(fit: dict[str, Any], const: bool) -> list[list[Any]]:
             if not isinstance(sol, ExcelError):
                 se_red[col] = math.sqrt(max(sigma2 * sol[col], 0.0))
     it = iter(se_red)
-    se = [next(it) if k else 0.0 for k in keep] + ([se_red[-1]] if const else [])
-    coeffs = fit["coeffs"]
-    k = len(keep)
-    order = list(range(k - 1, -1, -1)) + ([k] if const else [])
-    width = len(order)
+    se: list[Any] = [next(it) if k else 0.0 for k in keep]
+    width = len(keep) + 1
     r2 = 1 - ss_residual / ss_total if ss_total > 0 else 1.0
     df_reg = p - 1 if const else p
     if df == 0:
@@ -5505,11 +5520,11 @@ def _linest_stats_matrix(fit: dict[str, Any], const: bool) -> list[list[Any]]:
     na: Any = ExcelError.NA
 
     def pair(a: Any, b: Any) -> list[Any]:
-        return [a, b, *[na] * (width - 2)] if width >= 2 else [a]
+        return [a, b, *[na] * (width - 2)]
 
     return [
-        [coeffs[i] for i in order],
-        [se[i] for i in order],
+        _coefficient_row(fit, const),
+        [*reversed(se), se_red[-1] if const else na],
         pair(r2, math.sqrt(sigma2)),
         pair(f_stat, df),
         pair(ss_total - ss_residual, ss_residual),
@@ -5519,24 +5534,22 @@ def _linest_stats_matrix(fit: dict[str, Any], const: bool) -> list[list[Any]]:
 def LINEST(
     known_y: Vec,
     known_x: Vec | None = None,
-    const: Any = True,
-    stats: Any = False,
+    const: bool = True,
+    stats: bool = False,
 ) -> Vec | ExcelError:
     """=LINEST(known_y, [known_x], [const], [stats]).
 
-    Returns coefficients in Excel order (m_k, ..., m_1, b). With
-    ``stats=TRUE``, returns a 5×p stats matrix.
+    Returns coefficients in Excel order (m_k, ..., m_1, b), b being 0 when
+    ``const`` is FALSE. With ``stats=TRUE``, returns a 5-row stats matrix.
     """
-    use_const = True if const is None else bool(const)
-    fit = _linest_core(known_y, known_x, use_const)
+    const = bool(const)  # a formula may pass 0 or 1
+    fit = _linest_core(known_y, known_x, const)
     if isinstance(fit, ExcelError):
         return fit
-    coeffs = fit["coeffs"]
-    k = len(fit["keep"])
-    order = list(range(k - 1, -1, -1)) + ([k] if use_const else [])
-    if not bool(stats):
-        return Vec([coeffs[i] for i in order], cols=len(order))
-    matrix = _linest_stats_matrix(fit, use_const)
+    if not stats:
+        row = _coefficient_row(fit, const)
+        return Vec(row, cols=len(row))
+    matrix = _linest_stats_matrix(fit, const)
     flat: list[Any] = []
     for row in matrix:
         flat.extend(row)
@@ -5546,8 +5559,8 @@ def LINEST(
 def LOGEST(
     known_y: Vec,
     known_x: Vec | None = None,
-    const: Any = True,
-    stats: Any = False,
+    const: bool = True,
+    stats: bool = False,
 ) -> Vec | ExcelError:
     """=LOGEST(known_y, ...). LINEST on ln(y); intercept exponentiated.
 
@@ -5561,7 +5574,7 @@ def LOGEST(
     if isinstance(raw, ExcelError):
         return raw
     # Coefficients live in row 1 of the result; exponentiate them.
-    if not bool(stats):
+    if not stats:
         exp = [math.exp(c) if isinstance(c, (int, float)) else c for c in raw.data]
         return Vec(exp, cols=raw.cols)  # one row, as LINEST's
     # 5xp stats matrix: row 1 (first p elements) gets exp.
@@ -5589,7 +5602,7 @@ def TREND(
     known_y: Vec,
     known_x: Vec | None = None,
     new_x: Any = None,
-    const: Any = True,
+    const: bool = True,
 ) -> Any:
     """=TREND(known_y, [known_x], [new_x], [const]).
 
@@ -5597,8 +5610,8 @@ def TREND(
     LINEST model. ``new_x`` is laid out as ``known_x``: with one regressor
     each element is a point and the result takes its shape.
     """
-    use_const = True if const is None else bool(const)
-    fit = _linest_core(known_y, known_x, use_const)
+    const = bool(const)  # a formula may pass 0 or 1
+    fit = _linest_core(known_y, known_x, const)
     if isinstance(fit, ExcelError):
         return fit
     coeffs, k, orient = fit["coeffs"], len(fit["keep"]), fit["orient"]
@@ -5612,7 +5625,7 @@ def TREND(
         return nm
     rows, cols, x = nm
     if k == 1:
-        out = [_predict(coeffs, [v], use_const) for v in x]
+        out = [_predict(coeffs, [v], const) for v in x]
         if rows == 1 and cols == 1:
             return out[0]
         return Vec(out, cols=cols)
@@ -5620,13 +5633,13 @@ def TREND(
         if cols != k:
             return ExcelError.REF
         return Vec(
-            [_predict(coeffs, x[i * cols : (i + 1) * cols], use_const) for i in range(rows)],
+            [_predict(coeffs, x[i * cols : (i + 1) * cols], const) for i in range(rows)],
             cols=1,
         )
     if rows != k:
         return ExcelError.REF
     return Vec(
-        [_predict(coeffs, [x[j * cols + i] for j in range(rows)], use_const) for i in range(cols)],
+        [_predict(coeffs, [x[j * cols + i] for j in range(rows)], const) for i in range(cols)],
         cols=cols,
     )
 
@@ -5642,7 +5655,7 @@ def GROWTH(
     known_y: Vec,
     known_x: Vec | None = None,
     new_x: Any = None,
-    const: Any = True,
+    const: bool = True,
 ) -> Any:
     """=GROWTH(known_y, ...). Exponential model: y = b · m^x.
 
@@ -8759,7 +8772,7 @@ def REGEXTEST(text: Any, pattern: Any, case_sensitivity: Any = 0) -> bool | Exce
 
 
 def REGEXEXTRACT(text: Any, pattern: Any, return_mode: Any = 0, case_sensitivity: Any = 0) -> Any:
-    """0: the first match. 1: every match, as a column. 2: the first match's
+    """0: the first match. 1: every match, as a row. 2: the first match's
     capture groups, as a row. No match is #N/A."""
     rx = _regex(pattern, case_sensitivity)
     if isinstance(rx, ExcelError):
@@ -8770,7 +8783,7 @@ def REGEXEXTRACT(text: Any, pattern: Any, return_mode: Any = 0, case_sensitivity
         return m.group(0) if m else ExcelError.NA
     if mode == 1:
         found = [m.group(0) for m in rx.finditer(s)]
-        return Vec(found, cols=1) if found else ExcelError.NA
+        return Vec(found, cols=len(found)) if found else ExcelError.NA
     if mode == 2:
         m = rx.search(s)
         if m is None:

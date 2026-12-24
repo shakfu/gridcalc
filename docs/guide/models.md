@@ -21,6 +21,7 @@ Rules:
 - A blank value cell is left out of the dict. Reading its key raises `KeyError`, unless `missing=VALUE` gives a default.
 - A whole-number index value is an `int` key.
 - A name must be a Python identifier.
+- `from pulp import *` replaces an item named like something in PuLP, such as `value`. A model that then reads the item is refused.
 
 The indexes can also go in brackets, the form `:items` and the overlay show: `:item costs[Warehouses, Bars]` is `:item costs Warehouses Bars`. `output=true` and `output=false` work as well as the bare `output`.
 

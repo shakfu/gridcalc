@@ -811,6 +811,16 @@ table.sens tr.breakpoint td {
   border-left-color: #c8a24a;
 }
 
+/* A cell the agent's last edit changed. */
+.annot.agent {
+  border: 1px dashed #b98ae0;
+  background: rgba(185, 138, 224, 0.12);
+}
+
+.select-trigger.agent-on {
+  border-color: #b98ae0;
+}
+
 /* The key that says what the tints mean; without it the colours are noise. */
 .annot-legend {
   display: flex;

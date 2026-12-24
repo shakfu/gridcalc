@@ -101,11 +101,15 @@ Full reference: <https://shakfu.github.io/gridcalc/reference/cli/#named-inputs-a
 
 - **Headless `.xlsx` runs** -- `--set`/`--get` by defined name, batches from JSON, a Python `Book` API ([above](#run-an-excel-workbook-as-a-function)).
 
+- **Check against Excel** -- `gridcalc book.xlsx --check` lists the formulas whose results differ from the values Excel saved in the file.
+
 - **xlsx interop** via OpenXLSX C++ -- read every sheet's formulas + values; export with cached values.
 
 - **Linear, mixed-integer & quadratic programming** built in via HiGHS -- `:opt max B4 vars A4:A5 st D4:D6` solves from cells in the sheet, with shadow prices, infeasibility diagnosis, and RHS sweeps. Models persist in the workbook.
 
 - **Optimization models over sheet data, as in SolverStudio** -- named ranges and tables become model data for a PuLP, Pyomo, GMPL, MiniZinc or CP-SAT model, which solves and writes its results back to the sheet. Runs on the built-in HiGHS, or the PuLP, Pyomo, GLPK, MiniZinc and CP-SAT solvers, in a confined process ([guide](docs/guide/models.md)).
+
+- **An MCP server for AI agents** -- `gridcalc-mcp` lets Claude Code and other clients read, calculate, solve and, with `--write`, edit workbooks. An edit based on an out-of-date read is refused ([guide](docs/guide/mcp.md)).
 
 - **Goal-seek** -- `:goal B10 = 100 by A1` adjusts a variable so a formula hits a target value.
 
@@ -183,6 +187,7 @@ Results go to stdout as JSON with a documented schema, and the exit code separat
 | Quick tour | <https://shakfu.github.io/gridcalc/tour/> |
 | Desktop app (web frontend) | <https://shakfu.github.io/gridcalc/desktop/> |
 | Formulas, functions, named ranges | <https://shakfu.github.io/gridcalc/guide/formulas/> |
+| AI agents (MCP server) | <https://shakfu.github.io/gridcalc/guide/mcp/> |
 | Optimization (LP/MIP/QP, sensitivity, sweeps) | <https://shakfu.github.io/gridcalc/guide/optimization/> |
 | Headless CLI (named inputs/outputs, solve, goal, sweep, eval, convert) | <https://shakfu.github.io/gridcalc/reference/cli/> |
 | File format | <https://shakfu.github.io/gridcalc/reference/file-format/> |

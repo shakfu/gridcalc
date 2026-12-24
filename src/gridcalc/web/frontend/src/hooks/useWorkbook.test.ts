@@ -202,6 +202,31 @@ test('opening over a clean workbook does not ask', async () => {
   expect(result.current.dims?.filename).toBe('/tmp/opened.json')
 })
 
+test.each(['save', 'saveAs'] as const)('%s asks before replacing a file changed on disk', async (how) => {
+  const confirm = vi.fn(async () => false)
+  const api = window.pywebview!.api
+  const changed = { ok: false, changed_on_disk: true, path: '/tmp/b.json' }
+  const save = vi.spyOn(api, 'save').mockImplementation(async (path, overwrite) =>
+    overwrite ? { ok: true, path } : changed,
+  )
+  vi.spyOn(api, 'save_dialog').mockResolvedValue(changed)
+  const { result } = renderHook(() => useWorkbook({ confirm }))
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  await act(async () => {
+    await result.current.actions[how]()
+  })
+  expect(confirm).toHaveBeenCalledOnce()
+  expect(save).not.toHaveBeenCalledWith('/tmp/b.json', true)
+  expect(result.current.status).not.toBe('saved')
+
+  confirm.mockResolvedValue(true)
+  await act(async () => {
+    await result.current.actions[how]()
+  })
+  expect(save).toHaveBeenLastCalledWith('/tmp/b.json', true)
+  expect(result.current.status).toBe('saved')
+})
+
 test('deleting a sheet asks first', async () => {
   const confirm = vi.fn(async () => false)
   const del = vi.spyOn(window.pywebview!.api, 'delete_sheet')

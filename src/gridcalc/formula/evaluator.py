@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import functools
 import inspect
+import itertools
 import math
 import operator
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from time import monotonic
 from types import ModuleType
@@ -457,7 +458,8 @@ def _vec_cols(v: object) -> int | None:
 
 
 def _vec_shape(v: object) -> tuple[int, int]:
-    return getattr(v, "shape", (len(_vec_data(v)), 1))
+    shape = getattr(v, "shape", None)
+    return shape if shape is not None else (len(v.data), 1)  # type: ignore[attr-defined]
 
 
 def _fill_info(v: Any) -> tuple[tuple[int, int], Any] | None:
@@ -1323,10 +1325,22 @@ _REF_NODES = (CellRef, RangeRef, SpillRef, Ref3D)
 _MISSING_NA_FUNCS = frozenset({"gcd", "lcm", "mround", "erf", "multinomial"})  # `ERF(7,)` is #N/A
 # An omitted argument to these takes its default, where a blank cell is 0:
 # `DEC2BIN(5,)` and `BASE(0,2,)` have no padding, `WORKDAY.INTL(d,1,)` a
-# Saturday-Sunday weekend.
+# Saturday-Sunday weekend, `LINEST(y,x,)` an intercept.
 _MISSING_DEFAULT_FUNCS = frozenset(
     f"{a}2{b}" for a in ("bin", "oct", "dec", "hex") for b in ("bin", "oct", "dec", "hex") if a != b
-) | {"base", "networkdays.intl", "workday.intl"}
+) | {
+    "base",
+    "networkdays.intl",
+    "workday.intl",
+    "linest",
+    "logest",
+    "trend",
+    "growth",
+    "textbefore",
+    "textafter",
+}
+# A range as a logical argument of these is its first cell; an array still lifts.
+_FIRST_CELL_FLAG_FUNCS = frozenset({"linest", "logest", "trend", "growth"})
 
 
 @functools.lru_cache(maxsize=256)
@@ -1457,6 +1471,19 @@ def _param_info(name: str, fn: Any) -> tuple[tuple[bool, ...], tuple[str, ...]]:
     return positions, numeric
 
 
+@functools.lru_cache(maxsize=16)
+def _first_element(fn: Any) -> Any:
+    """``fn``, giving the first element of an array result: Excel's LINEST and
+    LOGEST per element of an array ``const`` or ``stats``."""
+
+    @functools.wraps(fn)
+    def first(*args: Any) -> Any:
+        v = fn(*args)
+        return v.data[0] if _is_vec(v) else v
+
+    return first
+
+
 def _lift_call(name_lower: str, fn: Any, args: list[Any], lifted: list[int], env: Env) -> Any:
     """Call ``fn`` per element over the array arguments at ``lifted``.
 
@@ -1533,6 +1560,11 @@ def _switch_equal(a: Any, b: Any) -> bool:
     return _compare("=", a, b) is True
 
 
+def _switch_match(subject: Any, match: Any) -> bool | ExcelError:
+    err = first_error(subject, match)
+    return err if err else _switch_equal(subject, match)
+
+
 def _eval_lazy(name: str, node: Call, env: Env) -> Any:
     """Evaluate a conditional function, materialising only the arguments that
     determine its result. Argument-count errors mirror what the eager path
@@ -1562,27 +1594,23 @@ def _eval_lazy(name: str, node: Call, env: Env) -> Any:
     if name == "switch":
         if not args:
             return ExcelError.VALUE
-        rest = len(args) - 1
-
-        def pick(subject: Any) -> Any:
-            if isinstance(subject, ExcelError):
-                return subject
-            for i in range(rest // 2):
-                match = val(1 + 2 * i)
-                if isinstance(match, ExcelError):
-                    return match
-                if _switch_equal(subject, match):
-                    return val(2 + 2 * i)
-            # A trailing unpaired argument is the default.
-            return val(len(args) - 1) if rest % 2 == 1 else ExcelError.NA
-
         subject = val(0)
-        if _is_vec(subject):  # one result per element, as Excel
-            _, cols = _vec_shape(subject)
-            out = _make_vec([pick(x) for x in _vec_data(subject)], cols=cols)
-            info = _fill_info(subject)
-            return _with_fill(out, info, lambda: _scalar_tail(pick(info[1])))  # type: ignore[index]
-        return pick(subject)
+        if isinstance(subject, ExcelError):
+            return subject
+
+        def case(i: int) -> Any:
+            if i >= len(args) - 1:  # a trailing unpaired argument is the default
+                return val(i) if i == len(args) - 1 else ExcelError.NA
+            match = val(i)
+            if _is_vec(subject) or _is_vec(match):
+                hit = _map_arrays(_switch_match, [subject, match])
+                return _choose(hit, lambda: val(i + 1), lambda: case(i + 2))
+            hit = _switch_match(subject, match)
+            if isinstance(hit, ExcelError):
+                return hit
+            return val(i + 1) if hit else case(i + 2)
+
+        return case(1)
 
     if name == "iferror":
         if len(args) != 2:
@@ -1593,33 +1621,116 @@ def _eval_lazy(name: str, node: Call, env: Env) -> Any:
                 isinstance(x, float) and (math.isnan(x) or math.isinf(x))
             )
 
-        return _replace_where(val(0), is_error, lambda: val(1))
+        return _replace_where(val(0), is_error, lambda: val(1), _scalar_context(env))
 
     if name == "ifna":
         if len(args) != 2:
             return ExcelError.VALUE
-        return _replace_where(val(0), lambda x: x is ExcelError.NA, lambda: val(1))
+        return _replace_where(
+            val(0), lambda x: x is ExcelError.NA, lambda: val(1), _scalar_context(env)
+        )
 
     if name == "choose":
         if len(args) < 2:
             return ExcelError.VALUE
-        index = _to_number(val(0))
-        if isinstance(index, ExcelError):
-            return index
-        i = int(index)
-        return val(i) if 1 <= i <= len(args) - 1 else ExcelError.VALUE
+        n = len(args) - 1
+
+        def position(x: Any) -> int | ExcelError:
+            k = _to_number(x)
+            if isinstance(k, ExcelError):
+                return k
+            return int(k) if 1 <= int(k) <= n else ExcelError.VALUE
+
+        index = val(0)
+        if _scalar_context(env):
+            index = _intersect(index, env)
+        if _is_vec(index):  # `CHOOSE({1,2},B1:B9,A1:A9)` sets two columns side by side
+
+            def pick(x: Any, *choices: Any) -> Any:
+                k = position(x)
+                return k if isinstance(k, ExcelError) else choices[k - 1]
+
+            return _map_arrays(pick, [index, *(val(i) for i in range(1, n + 1))])
+        at = position(index)
+        return at if isinstance(at, ExcelError) else val(at)
 
     raise AssertionError(f"unhandled lazy function {name}")
 
 
-def _elements(v: Any) -> Callable[[int], Any]:
-    """Element ``i`` of an array branch, or the scalar itself. An array shorter
-    than the condition gives #N/A past its end, as in Excel."""
-    if not _is_vec(v):
-        return lambda i: v
-    data = v.data
-    n = len(data)
-    return lambda i: data[i] if i < n else ExcelError.NA
+def _map_arrays(op: Callable[..., Any], vals: list[Any]) -> Any:
+    """``op`` per element over ``vals``, at least one of them an array.
+
+    Shapes broadcast as in `_broadcast2`. A position trimmed from an array (see
+    `_fill_info`) holds its fill value, not #N/A.
+    """
+    full: list[tuple[int, int]] = []  # untrimmed shapes
+    fills: list[Any] = []
+    shapes: list[tuple[int, int]] = []
+    lens = {len(v.data): _vec_shape(v) for v in vals if _is_vec(v) and _vec_cols(v)}
+    for v in vals:
+        if not _is_vec(v):
+            full.append((1, 1))
+            fills.append(None)
+            shapes.append((1, 1))
+            continue
+        # An array without columns takes the shape of a peer as long, as in `_vec_apply2`.
+        shape = _vec_shape(v) if _vec_cols(v) else lens.get(len(v.data), _vec_shape(v))
+        info = _fill_info(v)
+        shapes.append(shape)
+        full.append(info[0] if info is not None else shape)
+        fills.append(info[1] if info is not None else ExcelError.NA)
+    rows, cols = max(h for h, _ in shapes), max(w for _, w in shapes)
+    if rows * cols > MAX_ARRAY_CELLS:  # a column against a row multiplies
+        return explain(ExcelError.NUM, f"result over {MAX_ARRAY_CELLS} cells")
+
+    spread: list[Iterable[Any]] = []
+    for v, (h, w), (fh, fw), fill in zip(vals, shapes, full, fills, strict=True):
+        if not _is_vec(v):
+            spread.append(itertools.repeat(v))
+            continue
+        data = v.data
+        if (h, w) != (rows, cols):
+            data = [
+                data[i * w + j]
+                if i < h and j < w
+                else (fill if i < fh and j < fw else ExcelError.NA)
+                for i in ((0 if fh == 1 else y) for y in range(rows))
+                for j in ((0 if fw == 1 else x) for x in range(cols))
+            ]
+        spread.append(data)
+    has_cols = any(_is_vec(v) and _vec_cols(v) for v in vals)
+    out = _make_vec(list(map(op, *spread)), cols=cols if has_cols else None)
+
+    size = (max(h for h, _ in full), max(w for _, w in full))
+    if size != (rows, cols):
+        tails = [
+            _tail(v, f, fill, (rows, cols), size) if _is_vec(v) else v
+            for v, f, fill in zip(vals, full, fills, strict=True)
+        ]
+        if not any(t is _NO_TAIL for t in tails):
+            out.fill_to = (size, op(*tails))
+    return out
+
+
+_NO_TAIL = object()
+
+
+def _tail(
+    v: Any, full: tuple[int, int], fill: Any, shape: tuple[int, int], size: tuple[int, int]
+) -> Any:
+    """The one value array ``v`` holds at every position of ``size`` outside
+    ``shape``; `_NO_TAIL` if there is no single one."""
+    if full == (1, 1):
+        return v.data[0] if v.data else fill
+    if full == size:
+        return fill
+    for a, b in ((0, 1), (1, 0)):
+        if shape[b] == size[b]:  # only axis ``a`` is trimmed
+            if full[a] == size[a] and full[b] == 1:
+                return fill
+            if 1 < full[a] <= shape[a]:
+                return ExcelError.NA
+    return _NO_TAIL
 
 
 def _choose(cond: Any, then: Callable[[], Any], other: Callable[[], Any]) -> Any:
@@ -1630,22 +1741,12 @@ def _choose(cond: Any, then: Callable[[], Any], other: Callable[[], Any]) -> Any
         if isinstance(b, ExcelError):
             return b
         return then() if b else other()
-    cond, then_v, other_v = _pad_to_peers([cond, then(), other()])
-    info = _fill_info(cond)
-    t, f = _elements(then_v), _elements(other_v)
-    out = []
-    for i, c in enumerate(_vec_data(cond)):
+
+    def pick(c: Any, t: Any, f: Any) -> Any:
         b = _to_bool(c)
-        out.append(b if isinstance(b, ExcelError) else (t if b else f)(i))
-    result = _make_vec(out, cols=_vec_cols(cond))
-    if info is None:
-        return result
-    b = _to_bool(info[1])
-    tail = b if isinstance(b, ExcelError) else _branch_tail(then_v if b else other_v, info[0])
-    return result if tail is _NO_TAIL else _with_fill(result, info, lambda: tail)
+        return b if isinstance(b, ExcelError) else t if b else f
 
-
-_NO_TAIL = object()
+    return _map_arrays(pick, [cond, then(), other()])
 
 
 def _pad_to_peers(vals: list[Any]) -> list[Any]:
@@ -1660,36 +1761,20 @@ def _pad_to_peers(vals: list[Any]) -> list[Any]:
     return out
 
 
-def _scalar_tail(v: Any) -> Any:
-    return ExcelError.CALC if _is_vec(v) else v
-
-
-def _branch_tail(v: Any, shape: tuple[int, int]) -> Any:
-    """The value a branch holds on the trimmed rows of an array of ``shape``."""
-    if not _is_vec(v):
-        return v
-    info = _fill_info(v)
-    return info[1] if info is not None and info[0] == shape else _NO_TAIL
-
-
-def _replace_where(v: Any, test: Callable[[Any], bool], fallback: Callable[[], Any]) -> Any:
+def _replace_where(
+    v: Any, test: Callable[[Any], bool], fallback: Callable[[], Any], legacy: bool = False
+) -> Any:
     """IFERROR/IFNA: ``fallback()`` where ``test`` holds, per element for an array."""
     if not _is_vec(v):
         return fallback() if test(v) else v
-    data = _vec_data(v)
     info = _fill_info(v)
-    tail_hit = info is not None and test(info[1])
-    if not tail_hit and not any(test(x) for x in data):
+    hit = any(test(x) for x in v.data) or (info is not None and test(info[1]))
+    if legacy and not hit:
+        return v  # still a range, for implicit intersection
+    fb = fallback()
+    if not hit and not _is_vec(fb):
         return v
-    v, fb_v = _pad_to_peers([v, fallback()])
-    data, info = _vec_data(v), _fill_info(v)
-    tail_hit = info is not None and test(info[1])
-    fb = _elements(fb_v)
-    out = _make_vec([fb(i) if test(x) else x for i, x in enumerate(data)], cols=_vec_cols(v))
-    if info is None:
-        return out
-    tail = _branch_tail(fb_v, info[0]) if tail_hit else info[1]
-    return out if tail is _NO_TAIL else _with_fill(out, info, lambda: tail)
+    return _map_arrays(lambda x, f: f if test(x) else x, [v, fb])
 
 
 RAW_ARG_FUNCS = frozenset(
@@ -1886,7 +1971,14 @@ def _eval_value_call(name_lower: str, fn: Any, node: Call, env: Env) -> Any:
         ]
     else:
         args = [_deref(_eval(a, env), env) for a in node.args]
-    positions, _ = _param_info(name_lower, fn)
+    positions, kinds = _param_info(name_lower, fn)
+    if name_lower in _FIRST_CELL_FLAG_FUNCS:
+        for i, kind in enumerate(kinds[: len(args)]):
+            if kind == "bool" and _is_vec(args[i]) and isinstance(node.args[i], _REF_NODES):
+                args[i] = args[i].data[0] if args[i].data else None
+        flags = [i for i, a in enumerate(args) if kinds[i : i + 1] == ("bool",) and _is_vec(a)]
+        if flags and name_lower in ("linest", "logest"):
+            return _lift_call(name_lower, _first_element(fn), args, flags, env)
     if _scalar_context(env):
         args = [
             _intersect(a, env)

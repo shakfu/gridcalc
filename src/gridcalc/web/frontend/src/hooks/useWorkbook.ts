@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bridge, whenReady } from '../bridge/api'
-import type { Dims, OpenResult, Sheets, SheetsResult, TrustInfo, TrustPolicy } from '../bridge/types'
+import type {
+  Dims,
+  OpenResult,
+  SaveResult,
+  Sheets,
+  SheetsResult,
+  TrustInfo,
+  TrustPolicy,
+} from '../bridge/types'
 import type { Rect } from '../lib/grid'
 import { failureOf } from '../bridge/result'
 import type { ConfirmRequest } from '../components/ConfirmDialog'
@@ -62,6 +70,8 @@ export interface Workbook {
   // seek. Unlike `markDirty` (the grid refetches itself after its own edits),
   // this also bumps `revision` so the grid picks up cells it did not write.
   touched(): void
+  // Refetches after a change this window did not make, and says what it was.
+  changedOutside: (msg: string) => Promise<void>
 }
 
 export interface WorkbookOptions {
@@ -127,6 +137,16 @@ export function useWorkbook({ confirm, onMutate }: WorkbookOptions): Workbook {
     setDirty(true)
     mutated(true)
   }, [mutated])
+
+  // Someone else changed the workbook: the sheet list and extent may differ too.
+  const changedOutside = useCallback(
+    async (msg: string) => {
+      await refresh()
+      mutated(true)
+      flash(msg)
+    },
+    [refresh, mutated, flash],
+  )
 
   useEffect(() => {
     let alive = true
@@ -213,6 +233,32 @@ export function useWorkbook({ confirm, onMutate }: WorkbookOptions): Workbook {
     [refresh, mutated, flash, fail],
   )
 
+  // Both saves end here: ask about a file changed on disk, then report.
+  const finishSave = useCallback(
+    async (first: SaveResult | null | undefined) => {
+      let r = first
+      if (r?.changed_on_disk) {
+        const path = r.path
+        const yes = await confirm({
+          title: 'Overwrite changes on disk?',
+          message: `${path} was changed by another program since you opened it. Saving replaces those changes. To keep both, cancel and use Save As.`,
+          action: 'Overwrite',
+        })
+        if (!yes) return
+        r = await guard('save', () => bridge.save(path, true))
+      }
+      if (!r || r.cancelled) return
+      if (r.ok) {
+        await refresh()
+        if (r.problems?.length) fail(`saved; model problem: ${r.problems[0]}`)
+        else flash('saved')
+      } else {
+        fail(r.error ?? 'could not save')
+      }
+    },
+    [confirm, guard, refresh, fail, flash],
+  )
+
   const actions = useMemo<WorkbookActions>(
     () => ({
       open: async () => {
@@ -257,25 +303,11 @@ export function useWorkbook({ confirm, onMutate }: WorkbookOptions): Workbook {
       save: async () => {
         let r = await guard('save', () => bridge.save())
         if (r && !r.ok && r.needs_path) r = await guard('save', () => bridge.save_dialog())
-        if (!r || r.cancelled) return
-        if (r.ok) {
-          await refresh()
-          if (r.problems?.length) fail(`saved; model problem: ${r.problems[0]}`)
-          else flash('saved')
-        } else {
-          fail(r.error ?? 'could not save')
-        }
+        await finishSave(r)
       },
       saveAs: async () => {
         const r = await guard('save', () => bridge.save_dialog())
-        if (!r || r.cancelled) return
-        if (r.ok) {
-          await refresh()
-          if (r.problems?.length) fail(`saved; model problem: ${r.problems[0]}`)
-          else flash('saved')
-        } else {
-          fail(r.error ?? 'could not save')
-        }
+        await finishSave(r)
       },
       undo: async () => {
         await guard('undo', () => bridge.undo())
@@ -335,7 +367,7 @@ export function useWorkbook({ confirm, onMutate }: WorkbookOptions): Workbook {
         touched()
       },
     }),
-    [refresh, flash, fail, guard, sheetOp, runShared, trust, confirm, loaded, mutated, touched],
+    [refresh, flash, fail, guard, sheetOp, runShared, trust, confirm, loaded, mutated, touched, finishSave],
   )
 
   return {
@@ -354,5 +386,6 @@ export function useWorkbook({ confirm, onMutate }: WorkbookOptions): Workbook {
     fail,
     markDirty,
     touched,
+    changedOutside,
   }
 }

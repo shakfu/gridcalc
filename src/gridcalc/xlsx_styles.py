@@ -595,6 +595,32 @@ def read_hidden(sheet_xml: bytes) -> tuple[set[int], str | None]:
     return rows, af.group(0).decode("utf-8") if af else None
 
 
+_ATTRIBUTE = re.compile(r"""\s+([\w.:-]+)\s*=\s*("[^"]*"|'[^']*')""")
+_EXTENSION = re.compile(r"<(extLst|mc:AlternateContent)\b(?:[^>]*/>|.*?</\1\s*>)", re.S)
+_DXF_ELEMENT = re.compile(r"<(?:colorFilter|sortCondition)\b[^>]*\sdxfId=[^>]*/>")
+_EMPTY_SORT = re.compile(r"<sortState\b[^>]*>\s*</sortState>")
+
+
+def without_dxfs(xml: str) -> str:
+    """A filter or table without its references to differential formats (`dxfs`).
+
+    gridcalc writes none, and Excel opens no file with a reference to a missing
+    one. This drops filtering and sorting by colour, and a table's own cell formats.
+    """
+    return _ATTRIBUTE.sub(
+        lambda m: "" if m.group(1).lower().endswith("dxfid") else m.group(0),
+        _EMPTY_SORT.sub("", _DXF_ELEMENT.sub("", xml)),
+    )
+
+
+def _without_prefixes(xml: str) -> str:
+    """``xml`` without its prefixed attributes and extension elements, whose
+    namespaces the target part may not declare. Excel opens no such file."""
+    return _ATTRIBUTE.sub(
+        lambda m: "" if ":" in m.group(1) else m.group(0), _EXTENSION.sub("", xml)
+    )
+
+
 def patch_hidden(sheet_xml: bytes, rows: set[int], autofilter: str | None) -> bytes:
     """Mark ``rows`` hidden in one worksheet part and add its ``<autoFilter>``.
 
@@ -615,5 +641,7 @@ def patch_hidden(sheet_xml: bytes, rows: set[int], autofilter: str | None) -> by
     if autofilter:
         if data.count(b"</sheetData>") != 1 or b"<autoFilter" in data:
             raise ValueError("unexpected worksheet layout; filter not written")
-        data = data.replace(b"</sheetData>", b"</sheetData>" + autofilter.encode("utf-8"))
+        data = data.replace(
+            b"</sheetData>", b"</sheetData>" + without_dxfs(_without_prefixes(autofilter)).encode()
+        )
     return data

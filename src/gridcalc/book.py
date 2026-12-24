@@ -29,7 +29,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .engine import Cell, Grid, Mode, cellname, ref
+from .engine import Cell, Grid, Mode, _number_text, cellname, ref
 from .formula.errors import ExcelError
 from .loader import load_workbook, save_workbook
 from .sandbox import LoadPolicy, inspect_file
@@ -481,7 +481,7 @@ def _put(g: Grid, c: int, r: int, v: Any) -> None:
     elif isinstance(v, bool):
         g._setcell_no_recalc(c, r, "TRUE" if v else "FALSE")
     elif isinstance(v, float):
-        g._setcell_no_recalc(c, r, repr(v))
+        g._setcell_no_recalc(c, r, _number_text(v))
     elif not v:
         g._setcell_no_recalc(c, r, "")
     else:

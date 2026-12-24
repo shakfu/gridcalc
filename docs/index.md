@@ -62,6 +62,7 @@ gridcalc-web budget.json    # desktop window  (needs the [web] extra)
 | See what using it feels like | [Quick tour](tour.md) |
 | Use the mouse-driven desktop window | [Desktop app](desktop.md) |
 | Write formulas | [Formulas](guide/formulas.md), [Formula modes](guide/modes.md) |
+| Let an AI agent use a workbook | [AI agents (MCP)](guide/mcp.md) |
 | Solve an LP, MIP, or QP from the sheet | [Optimization](guide/optimization.md) |
 | Look up a `:` command | [Command reference](reference/commands.md) |
 | Drive the engine from Python | [Python API](reference/api/index.md) |

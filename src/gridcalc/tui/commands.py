@@ -283,6 +283,13 @@ def _same_file(a: str, b: str) -> bool:
         return False
 
 
+def _overwrite_ok(stdscr: curses.window, g: Grid, fn: str) -> bool:
+    """Whether saving to ``fn`` may replace a change someone else made to it."""
+    return not g.changed_on_disk(fn) or _confirm(
+        stdscr, f"{os.path.basename(fn)} was changed by another program. Overwrite?"
+    )
+
+
 def _do_save(stdscr: curses.window, g: Grid, args: str) -> bool:
     """Shared save logic. Returns True on success, False on failure/cancel."""
     fn = args.strip() if args.strip() else g.filename
@@ -290,7 +297,10 @@ def _do_save(stdscr: curses.window, g: Grid, args: str) -> bool:
         fn = prompt_filename(stdscr, "Save as: ")
         if not fn:
             return False
-    if (
+    if g.changed_on_disk(fn):
+        if not _overwrite_ok(stdscr, g, fn):
+            return False
+    elif (
         os.path.exists(fn)
         and not (g.filename and _same_file(fn, g.filename))
         and not _confirm(stdscr, f"{fn} exists. Overwrite?")
@@ -1074,6 +1084,8 @@ def _io_command(
                 return False
         # The same question `:w` asks; xlsx only, since `:csv save` and
         # `:pd save` are exports that drop by design.
+        if not _overwrite_ok(stdscr, g, fn):
+            return False
         lost = save_losses(g, fn) if save_ext == ".xlsx" else []
         if lost and not _confirm(stdscr, _drops_question(fn, lost)):
             return False

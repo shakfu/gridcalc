@@ -10,7 +10,7 @@ view-facing; this module is only the history.
 Entries come in three sizes. `save_region` records cells on one sheet.
 `save_global` records workbook metadata (default format, names, mode).
 `save_grid` records the whole workbook: every sheet's cells, name, widths and
-cursor, the sheet order, the active sheet, and the metadata. Structural and
+cursor, the sheet order, the active sheet, the models, and the metadata. Structural and
 sheet operations use it because they rewrite formulas on every sheet. A full
 snapshot of 25k cells over 3 sheets costs ~6 MB and ~20 ms, against ~110 ms
 for the recalc every restore runs anyway.
@@ -28,7 +28,7 @@ from .engine import EMPTY, Cell, Grid, Mode, NamedRange, Sheet, Table
 
 UNDO_MAX = 64
 
-# (sheet, name, cells, widths, cc, cr, merges, heights) for one sheet of a
+# (sheet, name, cells, widths, cc, cr, merges, heights, hidden, model) for one sheet of a
 # workbook snapshot.
 _SheetSnap = tuple[
     Sheet,
@@ -40,6 +40,7 @@ _SheetSnap = tuple[
     list[tuple[int, int, int, int]],
     dict[int, float],
     tuple[set[int], set[int], str | None],
+    tuple[str, str, str],
 ]
 
 
@@ -76,6 +77,10 @@ def _copy_tables(tables: list[Table]) -> list[Table]:
     ]
 
 
+def _model_of(s: Sheet) -> tuple[str, str, str]:
+    return (s.model_lang, s.model_text, s.model_backend)
+
+
 def _book(g: Grid) -> list[_SheetSnap]:
     return [
         (
@@ -92,6 +97,7 @@ def _book(g: Grid) -> list[_SheetSnap]:
             list(s.merges),
             dict(s.heights),
             (set(s.hidden_rows), set(s.filtered_rows), s.autofilter),
+            _model_of(s),
         )
         for s in g.sheets
     ]
@@ -145,11 +151,6 @@ class UndoEntry:
         self.model: tuple[str, str, str] | None = None
 
 
-def _model_of(g: Grid) -> tuple[str, str, str]:
-    sh = g._active
-    return (sh.model_lang, sh.model_text, sh.model_backend)
-
-
 def _new_entry(g: Grid, sheet: Sheet | None) -> UndoEntry:
     e = UndoEntry()
     e.cc = g.cc
@@ -168,7 +169,7 @@ def _capture(g: Grid, like: UndoEntry) -> UndoEntry:
         e.iterate = g.iterate
         e.data_items = dict(g.data_items)
     if like.model is not None:
-        e.model = _model_of(g)
+        e.model = _model_of(g._active)
     if like.book is not None:
         e.book = _book(g)
         e.active = g._active
@@ -186,10 +187,11 @@ def _snap_region(g: Grid, e: UndoEntry, c1: int, r1: int, c2: int, r2: int) -> N
 def _restore(g: Grid, e: UndoEntry) -> None:
     if e.book is not None and e.active is not None:
         g.sheets = [snap[0] for snap in e.book]
-        for s, name, cells, widths, cc, cr, merges, heights, hidden in e.book:
+        for s, name, cells, widths, cc, cr, merges, heights, hidden, model in e.book:
             s.name, s.widths, s.cc, s.cr = name, dict(widths), cc, cr
             s.merges, s.heights = list(merges), dict(heights)
             s.hidden_rows, s.filtered_rows, s.autofilter = set(hidden[0]), set(hidden[1]), hidden[2]
+            s.model_lang, s.model_text, s.model_backend = model
             s._cells = {(c, r): snap.snapshot() for c, r, snap in cells}
             s._circular = set()
         g.active = g.sheets.index(e.active)
@@ -269,7 +271,7 @@ class UndoManager:
     def save_model(self, g: Grid) -> None:
         """Snapshot the active sheet's model text, for `:model` edits."""
         e = _new_entry(g, g._active)
-        e.model = _model_of(g)
+        e.model = _model_of(g._active)
         self._push(e)
 
     def save_grid(self, g: Grid) -> None:

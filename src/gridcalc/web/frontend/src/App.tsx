@@ -9,6 +9,7 @@ import { SweepDialog } from './components/SweepDialog'
 import { ChartDialog } from './components/ChartDialog'
 import { SheetDialog, type SheetMode } from './components/SheetDialog'
 import { TrustDialog } from './components/TrustDialog'
+import { AgentModelDialog } from './components/AgentModelDialog'
 import { ConfirmDialog, type ConfirmRequest } from './components/ConfirmDialog'
 import { FindBar } from './components/FindBar'
 import { CommandPalette } from './components/CommandPalette'
@@ -16,6 +17,7 @@ import { ModelPanel } from './components/ModelPanel'
 import { DataItemsDialog } from './components/DataItemsDialog'
 import { buildRegistry } from './lib/registry'
 import { Grid, type GridHandle } from './components/Grid'
+import { useAgent } from './hooks/useAgent'
 import { useWorkbook } from './hooks/useWorkbook'
 import type { CellAnnotation, Selection, SheetView } from './lib/grid'
 import type { ModelBox, SharedCommand } from './bridge/types'
@@ -55,6 +57,16 @@ export function App() {
     [],
   )
   const wb = useWorkbook({ confirm, onMutate: clearAnnotations })
+  const agent = useAgent({ loads: wb.loads, onEdit: wb.changedOutside, fail: wb.fail })
+  const onConflict = useCallback(
+    (ref: string, now: string) =>
+      confirm({
+        title: `Replace the agent's change to ${ref}?`,
+        message: `${ref} changed while you were typing. It now holds: ${now || '(empty)'}`,
+        action: 'Replace',
+      }),
+    [confirm],
+  )
   const grid = useRef<GridHandle>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
@@ -94,6 +106,13 @@ export function App() {
     sheetViews.current.clear()
   }, [wb.loads])
   const sheetName = wb.sheets ? (wb.sheets.names[wb.sheets.active] ?? '') : ''
+  // Outlines go under any solver marks. The status names its sheet, since it can
+  // be a poll older than a tab switch.
+  const marks = useMemo(() => {
+    if (!agent.cells.length || agent.sheet !== sheetName) return annotations
+    const mine = agent.cells.map((a1) => [a1, { role: 'agent', title: 'Changed by the agent' }])
+    return { ...(Object.fromEntries(mine) as Record<string, CellAnnotation>), ...annotations }
+  }, [agent.cells, agent.sheet, sheetName, annotations])
   const viewKey = wb.dims ? `${wb.dims.filename}\u0000${sheetName}` : ''
 
   // Leaving the sheet invalidates the last solve too. Annotations are addressed
@@ -329,7 +348,7 @@ export function App() {
         onShowModel={() => setShowModel((v) => !v)}
         showModel={showModel}
       />
-      <Toolbar wb={wb} onFormat={formatSel} />
+      <Toolbar wb={wb} agent={agent} onFormat={formatSel} />
       <FindBar
         open={findOpen}
         onClose={() => {
@@ -351,9 +370,10 @@ export function App() {
             usedCols={wb.dims.used_cols}
             revision={wb.revision}
             onSelectionChange={setSelection}
-            annotations={annotations}
+            annotations={marks}
             modelBoxes={modelBoxes}
             onError={wb.fail}
+            onConflict={agent.access === 'edit' ? onConflict : undefined}
             onMutate={wb.markDirty}
             initialView={sheetViews.current.get(viewKey) ?? null}
             onViewChange={(v) => sheetViews.current.set(viewKey, v)}
@@ -417,6 +437,10 @@ export function App() {
         onOpenChange={setSheetOpen}
       />
       <TrustDialog info={wb.trust} onDecide={(policy) => void wb.actions.resolveTrust(policy)} />
+      <AgentModelDialog
+        question={agent.question}
+        onAnswer={(id, allow) => void agent.answer(id, allow)}
+      />
       <ConfirmDialog
         request={asking}
         onAnswer={(yes) => {

@@ -21,10 +21,11 @@ cells act as parameters: edit them and re-run. A text parameter is refused.
 
 Supported AST shapes:
   Number, CellRef, BinOp(+,-,*,/), UnaryOp(+,-), Percent,
-  Call("SUM", RangeRef|expr), parenthesized expressions.
+  Call("SUM", RangeRef|expr), Call("SUMPRODUCT", expr over equal ranges),
+  parenthesized expressions.
 
 Anything else (Bool, String, ErrorLit, other Call/PyCall, RangeRef outside
-SUM, Name) raises NotLinear with a message naming the offending node.
+SUM and SUMPRODUCT, Name) raises NotLinear with a message naming the offending node.
 """
 
 from __future__ import annotations
@@ -32,8 +33,8 @@ from __future__ import annotations
 import math
 import numbers
 import re
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field, replace
 from typing import Any, TypeVar
 
 from . import _opt as _ext  # type: ignore[attr-defined]  # nanobind extension
@@ -550,6 +551,11 @@ def extract_quadratic(node: Node, decision_vars: set[CellKey], grid: Grid) -> Qu
                 lin = _sum_arg(arg, decision_vars, grid)
                 total = total.add(QuadForm({}, dict(lin.coeffs), lin.constant))
             return total
+        if node.name.upper() == "SUMPRODUCT":
+            total = QuadForm()
+            for term in _sumproduct_terms(node, decision_vars, grid):
+                total = total.add(extract_quadratic(term, decision_vars, grid))
+            return total
         raise NotQuadratic(f"function '{node.name}' is not allowed")
 
     raise NotQuadratic(f"{type(node).__name__} is not allowed in an objective")
@@ -840,6 +846,11 @@ def extract_linear(node: Node, decision_vars: set[CellKey], grid: Grid) -> Linea
             for arg in node.args:
                 total = total.add(_sum_arg(arg, decision_vars, grid))
             return total
+        if node.name.upper() == "SUMPRODUCT":
+            total = LinearForm()
+            for term in _sumproduct_terms(node, decision_vars, grid):
+                total = total.add(extract_linear(term, decision_vars, grid))
+            return total
         raise NotLinear(f"function '{node.name}' is not allowed in a linear expression")
 
     if isinstance(node, (Bool, String, ErrorLit, RangeRef, Name, PyCall)):
@@ -870,6 +881,67 @@ def _sum_arg(arg: Node, decision_vars: set[CellKey], grid: Grid) -> LinearForm:
     return extract_linear(arg, decision_vars, grid)
 
 
+def _range_shape(node: Node) -> tuple[int, int] | None:
+    """Columns and rows of the ranges ``node`` combines cell by cell; None if it has none."""
+    if isinstance(node, RangeRef):
+        a, b = node.start, node.end
+        return abs(a.col - b.col) + 1, abs(a.row - b.row) + 1
+    parts: tuple[Node, ...] = ()
+    if isinstance(node, BinOp):
+        parts = (node.left, node.right)
+    elif isinstance(node, (UnaryOp, Percent)):
+        parts = (node.operand,)
+    shapes = {s for p in parts if (s := _range_shape(p)) is not None}
+    if len(shapes) > 1:
+        raise NotLinear("SUMPRODUCT needs ranges of the same size")
+    return shapes.pop() if shapes else None
+
+
+def _at_offset(node: Node, dc: int, dr: int) -> Node:
+    """``node`` with each range replaced by its cell at column ``dc`` and row ``dr``."""
+    if isinstance(node, RangeRef):
+        a, b = node.start, node.end
+        return replace(a, col=min(a.col, b.col) + dc, row=min(a.row, b.row) + dr)
+    if isinstance(node, BinOp):
+        return replace(
+            node, left=_at_offset(node.left, dc, dr), right=_at_offset(node.right, dc, dr)
+        )
+    if isinstance(node, (UnaryOp, Percent)):
+        return replace(node, operand=_at_offset(node.operand, dc, dr))
+    return node
+
+
+def _sumproduct_terms(node: Call, decision_vars: set[CellKey], grid: Grid) -> Iterator[Node]:
+    """The products ``SUMPRODUCT`` adds up, one expression per cell position."""
+    shapes = {_range_shape(arg) or (1, 1) for arg in node.args}
+    if len(shapes) != 1:
+        raise NotLinear("SUMPRODUCT needs ranges of the same size")
+    active = _active_sheet_name(grid)
+    for arg in node.args:
+        if isinstance(arg, RangeRef):
+            _check_sheet(arg.start.sheet, active)
+            _check_sheet(arg.end.sheet, active)
+    cols, rows = shapes.pop()
+    for dc in range(cols):
+        for dr in range(rows):
+            term: Node | None = None
+            for arg in node.args:
+                at = _at_offset(arg, dc, dr)
+                # As in Excel, what is not a number counts as 0 in a plain range.
+                if isinstance(arg, RangeRef) and isinstance(at, CellRef):
+                    key = (at.col, at.row)
+                    cell = grid.cells[at.col][at.row]
+                    if (
+                        (_is_text(cell) or cell.sval is not None)
+                        and key not in decision_vars
+                        and _helper_ast(grid, key, decision_vars) is None
+                    ):
+                        at = Number(0.0)
+                term = at if term is None else BinOp("*", term, at)
+            if term is not None:
+                yield term
+
+
 # --- Constraint extraction --------------------------------------------------
 
 
@@ -886,7 +958,9 @@ def extract_constraint(
     if not isinstance(node, BinOp) or node.op not in _SENSE:
         if isinstance(node, BinOp) and node.op == "<>":
             raise OptError("'<>' is not a valid LP constraint operator")
-        raise OptError("constraint formula must be a comparison (<=, >=, =, <, >)")
+        raise OptError(
+            "constraint formula must be a comparison (<=, >=, =, <, >), such as =A1+A2<=10"
+        )
     lhs = extract_linear(node.left, decision_vars, grid)
     rhs = extract_linear(node.right, decision_vars, grid)
     diff = lhs.sub(rhs)  # coeffs * x + (lhs.const - rhs.const) OP 0

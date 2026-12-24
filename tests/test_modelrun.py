@@ -630,3 +630,31 @@ def test_create_process_only_follows_an_allowed_popen(tmp_path, monkeypatch) -> 
     ch._audit("_winapi.CreateProcess", garbled)
     with pytest.raises(PermissionError):
         ch._audit("_winapi.CreateProcess", garbled)  # once only
+
+
+@pytest.mark.parametrize(
+    "backend, text, line",
+    [
+        ("builtin", "from pulp import *\nx = value[1]\n", 1),
+        ("pulp", "import math\nfrom pulp import *\nx = value[1]\n", 2),
+        ("pyomo", "from pyomo.environ import *\nx = sum(value[i] for i in e)\n", 1),
+        ("builtin", "from math import *\nx = e + 1\n", 1),
+        ("builtin", "from pulp import value\nx = value[1]\n", None),
+        ("builtin", "import pulp\nx = value[1]\n", None),
+        ("builtin", "from pulp import *\nx = value(3)\n", None),
+        ("builtin", "from pulp import *\nx = [value for value in (1, 2)]\n", None),
+        ("builtin", "from pulp import *\nx = e + 1\n", None),
+    ],
+)
+def test_a_star_import_over_a_data_item_is_a_problem(backend, text, line):
+    from gridcalc.dataitems import DataItem
+    from gridcalc.modelrun import _replaced_items, set_backend
+
+    g = Grid()
+    g.data_items = {"value": DataItem(), "e": DataItem()}
+    set_backend(g._active, backend)
+    g._active.model_text = text
+    found = _replaced_items(g._active, g)
+    assert len(found) == (line is not None)
+    if line is not None:
+        assert f"line {line}: " in found[0] and "rename the item" in found[0]

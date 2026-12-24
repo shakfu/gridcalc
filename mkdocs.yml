@@ -28,6 +28,7 @@ nav:
       - Formatting: guide/formatting.md
       - Dates: guide/dates.md
       - Import and export: guide/import-export.md
+      - AI agents (MCP): guide/mcp.md
       - Configuration: guide/config.md
   - Reference:
       - Command reference: reference/commands.md

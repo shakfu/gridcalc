@@ -12,6 +12,7 @@ gridcalc book.json --eval '=SUM(A1:A10)'         # evaluate a formula
 gridcalc book.xlsx --convert book.json           # format conversion
 gridcalc loan.xlsx --set Rate=0.04 --get Payment # inputs and outputs by defined name
 gridcalc beer.json --model --get flow             # a cross-tab model's output items
+gridcalc book.xlsx --check                       # compare with the values Excel saved
 ```
 
 The spec strings are the ones the terminal uses. `--solve 'max B4 vars A4:A5 st D4:D6'` is the argument of `:opt`, and `--goal 'B10 = 100 by A1'` the argument of `:goal`; both are parsed by the same module the interactive commands use, so a spec that works in one works in the other. See [Optimization](../guide/optimization.md) and [Goal seek](../guide/goal-seek.md) for what the grammar means.
@@ -32,6 +33,8 @@ The spec strings are the ones the terminal uses. `--solve 'max B4 vars A4:A5 st 
 | `--workers N` | With a list in `--inputs`, split the cases across N forked processes. See [Named inputs and outputs](#named-inputs-and-outputs). |
 | `--get NAME` | Report a defined name or a cell. Repeatable. Bare with `--set` or `--inputs`, every defined name is reported. |
 | `--eval FORMULA` | Evaluate a formula against the workbook and report its value. Repeatable; never modifies the sheet. |
+| `--check` | Compare each formula in an `.xlsx` with the value Excel saved for it. Runs alone. See [Checking against Excel](#checking-against-excel). |
+| `--tolerance REL` | With `--check`, the relative difference two numbers may have. Default 1e-9. |
 | `--convert PATH` | Write the workbook out. The format follows the extension — `.xlsx`, `.csv`, otherwise JSON. |
 | `--apply` | Let `--solve` and `--goal` write their result into the grid. |
 | `--sheet NAME` | Operate on a named sheet instead of the workbook's active one. |
@@ -105,6 +108,39 @@ gridcalc beer.json --set 'supply=[3000,4000]' --model --get flow --get TotalCost
 
 `status` is `null` when the model solved no single problem gridcalc can read. On exit 2 the object also carries `error`. `log` is the model's printed output. From Python, `Book.open(path).solve_model()` does the same and returns a `ModelResult`; `Book.solve_many(cases, outputs)` runs a batch.
 
+## Checking against Excel
+
+Excel saves each formula's last result in the file. `--check` recalculates the workbook in gridcalc and lists the formulas whose results differ:
+
+```sh
+gridcalc book.xlsx --check
+gridcalc book.xlsx --check --tolerance 1e-6 --format text
+```
+
+- **Exit 2** when any formula differs, 0 when none does. Exit 1 when there is nothing to compare: the file is not an `.xlsx`, Excel never calculated it, gridcalc was the last to save it, or it asks Excel to recalculate it on opening. A library that writes `.xlsx` files often saves placeholders and sets that request.
+- **`mismatches`** lists the formulas that differ and read no other formula that differs. The others are counted in `downstream`; fixing the listed ones may fix them.
+- **Arrays** are compared cell by cell, including their size. `differs_at` names the first cell that differs when it is not the formula's own.
+- **Formulas that read the clock or a random number** (`NOW`, `TODAY`, `RAND`, `RANDBETWEEN`, `RANDARRAY`) are not compared. They keep Excel's value, so the formulas that read them are compared. If the formula spills or has no saved value, its readers are skipped too.
+- **`not_compared`** counts the skipped formulas. `kept_excel_value` counts those gridcalc does not calculate, such as links to another workbook.
+- **`warnings`** names settings that make a saved value unreliable, such as manual calculation, a file last saved by another program, and load warnings.
+- Agreement covers the inputs saved in the file, not other inputs.
+
+```json
+{
+  "check": {
+    "formulas": 2201, "compared": 2201, "agree": 2200,
+    "mismatches": [
+      {"cell": "Summary!B9", "formula": "=XIRR(CashFlow!K2:K62,CashFlow!J2:J62)",
+       "excel": -0.04065631926059725, "gridcalc": -0.04065631953551182}
+    ],
+    "downstream": 0,
+    "not_compared": {"volatile": 0, "no_saved_value": 0, "kept_excel_value": 0}
+  }
+}
+```
+
+An error value is `{"error": "#N/A"}`, and `null` is a cell outside the array. `message` explains gridcalc's error when there is one.
+
 ## Nothing is written unless you ask
 
 `--solve` and `--goal` report what they found and leave the workbook alone. (`--model` is the exception: see [Cross-tab models](#cross-tab-models).) `--apply` lets them write into the in-memory grid, and that only reaches disk if `--convert` is also given:
@@ -125,7 +161,7 @@ The result is in the exit code as well as the output, so a shell can branch on i
 | Code | Meaning |
 |---|---|
 | `0` | The operation ran and succeeded. |
-| `2` | It ran and the answer was negative: `INFEASIBLE`, `UNBOUNDED`, `TIMEOUT`, or a goal seek that iterated without converging. There is output to read. |
+| `2` | It ran and the answer was negative: `INFEASIBLE`, `UNBOUNDED`, `TIMEOUT`, a goal seek that iterated without converging, or a `--check` that found a difference. There is output to read. |
 | `1` | It never ran: a bad spec, a missing file, no such model, or a goal seek rejected before searching. The message is on stderr and **stdout is empty**. |
 
 The distinction between `2` and `1` is the one that matters in automation:
@@ -155,6 +191,7 @@ The top-level object carries one key per operation that ran:
   "inputs": { ... },
   "outputs": { ... },
   "runs": [ ... ],
+  "check": { ... },
   "convert": { ... }
 }
 ```

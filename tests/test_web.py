@@ -1906,7 +1906,7 @@ def test_bridge_methods_keep_their_parameter_names() -> None:
     import inspect
 
     api = Api(_grid())
-    assert inspect.getfullargspec(api.set_cell).args == ["self", "r", "c", "text"]
+    assert inspect.getfullargspec(api.set_cell).args == ["self", "r", "c", "text", "expected"]
 
 
 # --- edge cases in the bridge -----------------------------------------------

@@ -390,3 +390,23 @@ class TestWholeColumnRegion:
         assert (0, NROW - 1) not in g._cells
         assert u.redo(g) is True
         assert g.cell(0, 0).val == 2.0 and g.cell(0, NROW - 1).text == "new"
+
+
+def test_a_grid_snapshot_restores_the_model_of_every_sheet() -> None:
+    """An agent's `edit_model` changes cells, names and a model on any sheet as one step."""
+    from gridcalc.modelrun import set_backend
+
+    g = Grid()
+    g.add_sheet("Two")
+    g.set_active(0)
+    first, second = g.sheets
+    first.model_text = "old"
+    undo = UndoManager()
+    undo.save_grid(g)
+    first.model_text, second.model_text = "new", "end;"
+    set_backend(second, "gmpl")
+    assert undo.undo(g)
+    assert (first.model_text, second.model_text) == ("old", "")
+    assert (second.model_backend, second.model_lang) == ("builtin", "pulp")
+    assert undo.redo(g)
+    assert (first.model_text, second.model_text, second.model_backend) == ("new", "end;", "gmpl")

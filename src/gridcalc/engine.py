@@ -4,6 +4,7 @@ import contextlib
 import csv
 import functools
 import hashlib
+import html
 import json
 import math
 import os
@@ -1425,6 +1426,11 @@ def _number_text(v: float) -> str:
     return str(int(v)) if v.is_integer() and abs(v) < 1e15 else repr(v)
 
 
+def _file_digest(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
 def _write_atomic(filename: str, write: Callable[[str], object]) -> None:
     """Run ``write(tmp)`` on a new file beside ``filename``, then rename it over ``filename``.
 
@@ -2120,6 +2126,66 @@ def _xlsx_read_formatting(
     return font, styled, layout
 
 
+_XLSX_APP_RE = re.compile(rb"<Application>([^<]*)</Application>")
+# When OpenXLSX's template was last saved. Its files keep this date.
+_XLSX_TEMPLATE_DATE = b"2019-08-16T00:34:26Z"
+_XLSX_TEMPLATE_CREATED = "2019-08-16T00:34:14Z"
+_XLSX_CORE = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties '
+    'xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+    'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
+    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">%s</cp:coreProperties>'
+)
+
+
+def _xlsx_read_origin(filename: str) -> tuple[str, str]:
+    """The xlsx's author and creation date, "" for each it lacks. Never raises.
+
+    Both are "" when they are the OpenXLSX template's, as gridcalc up to 0.16 left them.
+    """
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(filename) as z:
+            root = ET.fromstring(z.read("docProps/core.xml"))  # noqa: S314 -- as in _xlsx_workbook_xml
+    except (OSError, KeyError, zipfile.BadZipFile, ET.ParseError):
+        return "", ""
+    creator = root.findtext("{http://purl.org/dc/elements/1.1/}creator") or ""
+    created = (root.findtext("{http://purl.org/dc/terms/}created") or "").strip()
+    return ("", "") if created == _XLSX_TEMPLATE_CREATED else (creator, created)
+
+
+def _xlsx_core_xml(creator: str, created: str) -> bytes:
+    """``docProps/core.xml`` with the author and creation date that are known."""
+    fields = f"<dc:creator>{html.escape(creator, quote=False)}</dc:creator>" if creator else ""
+    if re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)", created):
+        fields += f'<dcterms:created xsi:type="dcterms:W3CDTF">{created}</dcterms:created>'
+    return (_XLSX_CORE % fields).encode()
+
+
+def _xlsx_saved_by(filename: str) -> str:
+    """The application that last saved the xlsx, or "" if the file does not say.
+
+    gridcalc up to 0.16 left the template's claim to be Excel, so the date tells.
+    """
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(filename) as z:
+            names = z.namelist()
+            if "docProps/core.xml" in names and _XLSX_TEMPLATE_DATE in z.read("docProps/core.xml"):
+                return "gridcalc"
+            m = (
+                _XLSX_APP_RE.search(z.read("docProps/app.xml"))
+                if "docProps/app.xml" in names
+                else None
+            )
+    except (OSError, zipfile.BadZipFile):
+        return ""
+    return html.unescape(m.group(1).decode("utf-8", "replace")).strip() if m else ""
+
+
 def _xlsx_workbook_xml(filename: str) -> Any:
     """The root of the xlsx zip's ``xl/workbook.xml``, or None if unreadable.
 
@@ -2338,6 +2404,8 @@ def _xlsx_table_xml(t: Table, tid: int, names: list[str]) -> bytes:
     """Table part for ``t`` with column ``names``. A part read
     from a file is patched in place, keeping its filters and sort state;
     otherwise, or once its shape has changed, a minimal part is written."""
+    from .xlsx_styles import without_dxfs
+
     ref = f"{cellname(t.c1, t.r1)}:{cellname(t.c2, t.r2)}"
     d1, d2 = t.data_rows()
     filt = f"{cellname(t.c1, t.r1)}:{cellname(t.c2, d2)}"
@@ -2360,7 +2428,7 @@ def _xlsx_table_xml(t: Table, tid: int, names: list[str]) -> bytes:
             lambda m: m.group(1) + _xml_attr(next(it)),
             xml,
         )
-        return xml.encode("utf-8")
+        return without_dxfs(xml).encode("utf-8")
     name = _xml_attr(t.name)
     flags = ("" if t.header else ' headerRowCount="0"') + (
         ' totalsRowCount="1"' if t.totals else ' totalsRowShown="0"'
@@ -2606,6 +2674,7 @@ def _xlsx_postprocess(
     hidden: dict[str, tuple[set[int], str | None]] | None = None,
     links: list[_LinkPart] | None = None,
     model_doc: dict[str, Any] | None = None,
+    origin: tuple[str, str] = ("", ""),
 ) -> None:
     """Add defined names, column widths, dynamic arrays, `XStyle`s, the
     iteration setting and links to other workbooks to the xlsx at ``path``.
@@ -2691,6 +2760,11 @@ def _xlsx_postprocess(
                 rows, autofilter = (hidden or {}).get(sheet, (set(), None))
                 if rows or autofilter:
                     data = xlsx_styles.patch_hidden(data, rows, autofilter)
+            elif info.filename == "docProps/core.xml":  # the template names its own author
+                data = _xlsx_core_xml(*origin)
+            elif info.filename == "docProps/app.xml":
+                # OpenXLSX's template claims to be Excel; `--check` needs the truth.
+                data = _XLSX_APP_RE.sub(b"<Application>gridcalc</Application>", data, count=1)
             elif arrays and info.filename == "[Content_Types].xml":
                 data = _insert_once(data, b"</Types>", _XLSX_METADATA_TYPE)
             elif arrays and info.filename == "xl/_rels/workbook.xml.rels":
@@ -3452,6 +3526,8 @@ class Grid:
         # `calcPr`; None gives a circular reference `#CIRC!`.
         self.iterate: tuple[int, float] | None = None
         self.filename: str | None = None
+        # The hash of each file as last loaded or saved here, by real path.
+        self._on_disk: dict[str, str] = {}
         self.names: list[NamedRange] = []
         self.tables: list[Table] = []
         # The sheets an xlsx cached from the workbooks it links to, keyed by
@@ -3459,6 +3535,8 @@ class Grid:
         self.links: dict[str, Sheet] = {}
         # The xlsx's externalLink parts, in `[N]` order, written back on save.
         self.link_parts: list[_LinkPart] = []
+        # Author and creation date of the xlsx this was loaded from, written back.
+        self.xlsx_origin = ("", "")
         # Named ranges bound into the PYTHON-mode eval globals on the last
         # recalc, so a name that disappears can be unbound again.
         # Workbook-persistent LP model definitions. Maps a user-chosen
@@ -6009,7 +6087,10 @@ class Grid:
 
         # A malformed nested field, or a recalc that raises, is found only
         # while loading, after the reset.
-        return self._load_or_restore(lambda: self._jsonload_into(d, policy))
+        rc = self._load_or_restore(lambda: self._jsonload_into(d, policy))
+        if rc == 0:
+            self._on_disk[os.path.realpath(filename)] = hashlib.sha256(raw).hexdigest()
+        return rc
 
     def _reset_workbook(self) -> None:
         """Drop every sheet and workbook-level field before a load.
@@ -6030,6 +6111,7 @@ class Grid:
         self.code_functions = {}
         self.links = {}
         self.link_parts = []
+        self.xlsx_origin = ("", "")
         self.models = {}
         self.data_items = {}
         self.iterate = None
@@ -6467,12 +6549,37 @@ class Grid:
     def _save_via(self, filename: str, write: Callable[[str], object]) -> int:
         """Write ``filename`` atomically with ``write``; 0, or -1 with ``io_error`` set."""
         self.io_error = None
+        digest = ""
+
+        def hashed(tmp: str) -> None:
+            nonlocal digest
+            write(tmp)
+            digest = _file_digest(tmp)
+
         try:
-            _write_atomic(filename, write)
+            _write_atomic(filename, hashed)
         except Exception as exc:  # noqa: BLE001
             self.io_error = str(exc) or type(exc).__name__
             return -1
+        self._on_disk[os.path.realpath(filename)] = digest
         return 0
+
+    def changed_on_disk(self, filename: str) -> bool:
+        """Whether ``filename`` was changed by someone else since it was loaded or saved here.
+
+        True too for the workbook's own file when it was opened as a new one
+        and has since been created. False for a file that is gone.
+        """
+        path = os.path.realpath(filename)
+        known = self._on_disk.get(path)
+        if known is None and not (self.filename and os.path.realpath(self.filename) == path):
+            return False
+        try:
+            return _file_digest(path) != known
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True  # it cannot be compared, so ask
 
     def xlsxload(self, filename: str, policy: Any = None) -> int:
         """Load an xlsx. ``policy`` decides whether its models may run, as for JSON."""
@@ -6493,7 +6600,10 @@ class Grid:
             self._xlsxload_into(filename, sheet_order, cells, fallbacks, cse)
             self._xlsx_models(raw, policy)
 
-        return self._load_or_restore(load)
+        rc = self._load_or_restore(load)
+        if rc == 0:
+            self._on_disk[os.path.realpath(filename)] = hashlib.sha256(raw).hexdigest()
+        return rc
 
     def _xlsx_models(self, raw: bytes, policy: Any) -> None:
         """Data items and sheet models from the xlsx's gridcalc part, if it has one."""
@@ -6559,6 +6669,7 @@ class Grid:
 
         # Import simple defined names as sheet-qualified named ranges, so
         # formulas like `=SUM(SalesData)` resolve.
+        self.xlsx_origin = _xlsx_read_origin(filename)
         root = _xlsx_workbook_xml(filename)
         self.names = [
             NamedRange(name=nm, c1=c1, r1=r1, c2=c2, r2=r2, sheet=sh, scope=sc)
@@ -6890,6 +7001,7 @@ class Grid:
                 hidden,
                 self.link_parts if preserve_formulas else None,
                 model_doc,
+                self.xlsx_origin,
             )
 
         from . import xlsxmodel
@@ -6954,8 +7066,9 @@ class Grid:
         """Import cells from a CSV file. Numbers become NUM cells, the rest LABELs."""
         self.io_error = None
         try:
-            with open(filename, newline="", encoding="utf-8") as f:
-                content = f.read()
+            with open(filename, "rb") as f:
+                raw = f.read()
+            content = raw.decode("utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             self.io_error = str(exc)
             return -1
@@ -6973,6 +7086,7 @@ class Grid:
                     cells.append((c_idx, r_idx, _field_text(val)))
         # One recalc: a PYTHON-mode recalc per setcell made this quadratic.
         self.setcells_bulk(cells)
+        self._on_disk[os.path.realpath(filename)] = hashlib.sha256(raw).hexdigest()
         return 0
 
     def pdload(self, filename: str, header: bool = True) -> int:

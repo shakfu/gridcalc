@@ -112,7 +112,7 @@ def test_odd_period_prices_match_microsofts_examples() -> None:
         ('=REGEXTEST("abc","B")', False),
         ('=REGEXTEST("abc","B",1)', True),
         ('=REGEXEXTRACT("tel 555-1234","\\d+-\\d+")', "555-1234"),
-        ('=ROWS(REGEXEXTRACT("a1b22c333","\\d+",1))', 3.0),
+        ('=COLUMNS(REGEXEXTRACT("a1b22c333","\\d+",1))', 3.0),
         ('=REGEXEXTRACT("x","\\d")', ExcelError.NA),
         ('=REGEXREPLACE("a1b2","(\\d)","<$1>")', "a<1>b<2>"),
         ('=REGEXREPLACE("a1b2","\\d","#",-1)', "a1b#"),
@@ -1008,3 +1008,209 @@ def test_whole_column_array_counts_its_unused_rows(formula, value) -> None:
 def test_a_trimmed_array_lines_up_with_a_full_height_one(formula, value) -> None:
     got = _ev(formula, {(1, r): str(r + 1) for r in range(5)})
     assert got == pytest.approx(value) if isinstance(value, float) else got is value
+
+
+@pytest.mark.parametrize(
+    ("const", "slope"),
+    [
+        ("", 2.5),
+        (",", 2.5),  # omitted: the default, TRUE
+        (",TRUE", 2.5),
+        (",1", 2.5),
+        (',"TRUE"', 2.5),
+        (",0", 2.2142857142857144),
+        (',"FALSE"', 2.2142857142857144),
+        (",Z9", 2.2142857142857144),  # a blank cell: FALSE
+        (',"abc"', ExcelError.VALUE),
+    ],
+)
+def test_linest_reads_const_as_excel(const, slope) -> None:
+    """Values saved by Excel in LINEST_LOGEST_issue_1599.xlsx."""
+    g = Grid()
+    g.mode = Mode.EXCEL
+    g._apply_mode_libs()
+    g.setcell(0, 0, f"=LINEST({{2;4;7}},{{1;2;3}}{const})")
+    cl = g.cell(0, 0)
+    if isinstance(slope, ExcelError):
+        assert cl.err is slope
+    else:
+        assert cl.err is None
+        assert cl.val == pytest.approx(slope)
+
+
+@pytest.mark.parametrize(
+    ("formula", "value"),
+    [
+        ('=INDEX(LINEST({2;4;7},{1;2;3},"FALSE","TRUE"),4,2)', 2.0),
+        ('=LINEST({2;4;7},{1;2;3},TRUE,"abc")', ExcelError.VALUE),
+        ('=INDEX(LOGEST({2;4;7},{1;2;3},"FALSE"),1,2)', 1.0),
+        ("=TREND({2;4;7},{1;2;3},4,)", 9.333333333333332),
+        ("=TREND({2;4;7},{1;2;3},4,0)", 8.857142857142858),
+        ('=TREND({2;4;7},{1;2;3},4,"FALSE")', 8.857142857142858),
+        ('=TREND({2;4;7},{1;2;3},4,"abc")', ExcelError.VALUE),
+        ("=INDEX(TREND({2;4;7},{1;2;3},4,{TRUE,FALSE}),1,2)", 8.857142857142858),
+        # A range is its first cell: Z1 is blank, Z2 TRUE, Z3 text.
+        ("=TREND({2;4;7},{1;2;3},4,Z1:Z3)", 8.857142857142858),
+        ("=TREND({2;4;7},{1;2;3},4,Z2:Z3)", 9.333333333333332),
+        ("=TREND({2;4;7},{1;2;3},4,Z3:Z4)", ExcelError.VALUE),
+        ("=TREND({2;4;7},{1;2;3},4,Y1:Y2)", 8.857142857142858),
+        ("=INDEX(LINEST({2;4;7},{1;2;3},Z1:Z2),1,2)", 0.0),
+        ('=GROWTH({2;4;7},{1;2;3},4,"FALSE")', 14.269626292980513),
+        ("=GROWTH({2;4;7},{1;2;3},4,Z9)", 14.269626292980513),
+        ('=GROWTH({2;4;7},{1;2;3},4,"abc")', ExcelError.VALUE),
+    ],
+)
+def test_regression_flags_convert_as_excel(formula, value) -> None:
+    g = Grid()
+    g.mode = Mode.EXCEL
+    g._apply_mode_libs()
+    g.setcell(25, 1, "TRUE")
+    g.setcell(25, 2, "text")
+    g.setcell(0, 0, formula)
+    cl = g.cell(0, 0)
+    if isinstance(value, ExcelError):
+        assert cl.err is value
+    else:
+        assert cl.err is None
+        assert cl.val == pytest.approx(value)
+        assert g.cell(0, 1) is None  # one result, no spill
+
+
+def _spilled(formula: str) -> list[list[object]]:
+    """The array ``formula`` spills beside A1:C3 = x,10,1 / y,20,2 / z,30,3."""
+    g = Grid()
+    g.mode = Mode.EXCEL
+    g._apply_mode_libs()
+    for r, row in enumerate((("x", 10, 1), ("y", 20, 2), ("z", 30, 3))):
+        for c, v in enumerate(row):
+            g.setcell(c, r, str(v))
+    g.setcell(5, 0, formula)
+    rows, cols = g.cell(5, 0).spill_shape or (1, 1)
+    out = []
+    for r in range(rows):
+        cells = [g.cell(5 + c, r) for c in range(cols)]
+        out.append([cl.err or (cl.val if cl.sval is None else cl.sval) for cl in cells])
+    return out
+
+
+NA, VAL, DIV = ExcelError.NA, ExcelError.VALUE, ExcelError.DIV0
+
+
+@pytest.mark.parametrize(
+    ("formula", "want"),
+    [
+        # Saved by Excel in IF_ARRAY.xlsx and IFERROR.xlsx.
+        ("=IF({TRUE,FALSE},{1,2,3,4},{10,11,12,13})", [[1, 11, NA, NA]]),
+        ("=IF({TRUE,FALSE},{1,2,3},{1,2,3,4})", [[1, 2, NA, NA]]),
+        ('=IF({TRUE,FALSE,TRUE},{1,2,3},{"A"})', [[1, "A", 3]]),
+        ("=IF({TRUE;FALSE;TRUE},{1,2},{7,8})", [[1, 2], [7, 8], [1, 2]]),
+        ("=IFERROR({1;0;2}/{0;0;0},{7,8})", [[7, 8], [7, 8], [7, 8]]),
+        # Confirmed in Excel for Mac, 2026-12-24.
+        ("=IFERROR({1;#N/A},{7,8})", [[1, 1], [7, 8]]),
+        ("=IFERROR({1,2},{7;8})", [[1, 2], [1, 2]]),
+        ("=IFNA({#N/A;#DIV/0!},{7,8})", [[7, 8], [DIV, DIV]]),
+        ("=IFS({TRUE;FALSE},{1,2},TRUE,{3,4})", [[1, 2], [3, 4]]),
+        ("=SWITCH({1;2},1,{5,6},2,{7,8})", [[5, 6], [7, 8]]),
+        ("=SWITCH({1;2},{1,2},5,9)", [[5, 9], [9, 5]]),
+        ("=SWITCH({1;2},1,5,1/0,6)", [[5], [DIV]]),
+        ("=SWITCH({1;3},1,5)", [[5], [NA]]),
+        ("=CHOOSE({1;2},{5,6},{7,8})", [[5, 6], [7, 8]]),
+        ("=CHOOSE({1,3,#N/A},5,6)", [[5, VAL, NA]]),
+        ("=CHOOSE(C1:C3,5,6,7)", [[5], [6], [7]]),
+        ("=CHOOSE({1,2},B1:B3,A1:A3)", [[10, "x"], [20, "y"], [30, "z"]]),
+        ("=IF({1,0},B1:B3,A1:A3)", [[10, "x"], [20, "y"], [30, "z"]]),
+    ],
+)
+def test_conditional_functions_broadcast_arrays(formula, want) -> None:
+    assert _spilled(formula) == want
+
+
+@pytest.mark.parametrize("table", ["CHOOSE({1,2},%s,%s)", "IF({1,0},%s,%s)"])
+@pytest.mark.parametrize("cols", [("B1:B3", "A1:A3"), ("B:B", "A:A")])
+def test_vlookup_reads_a_column_to_the_left(table, cols) -> None:
+    assert _spilled(f"=VLOOKUP(20,{table % cols},2,FALSE)") == [["y"]]
+
+
+@pytest.mark.parametrize(
+    ("formula", "want"),
+    [
+        ("=COUNT(IF(B:B>10,B:B,0))", 1048576),
+        ("=SUM(IF(B:B<1,1,0))", 1048573),
+        ("=SUM(IFERROR(1/B:B,1))", 1048573 + 1 / 10 + 1 / 20 + 1 / 30),
+        ("=SUM(SWITCH(B:B,0,1,2))", 1048573 + 6),
+        ("=COUNT(IF(B:B>0,C1:C2,1))", 1048573 + 2),  # C1:C2 is #N/A for B3
+    ],
+)
+def test_conditional_functions_count_the_blank_rows_of_a_column(formula, want) -> None:
+    assert _spilled(formula)[0][0] == pytest.approx(want)
+
+
+def test_a_scalar_condition_evaluates_one_branch() -> None:
+    assert _spilled("=IF(TRUE,{1,2},1/0)") == [[1, 2]]
+    assert _spilled("=CHOOSE(1,{1,2},1/0)") == [[1, 2]]
+    assert _spilled("=SWITCH(1,1,{1,2},1/0,3)") == [[1, 2]]
+    assert _spilled("=IFERROR(5,1/0)") == [[5]]
+
+
+@pytest.mark.parametrize(
+    ("formula", "want"),
+    [
+        ('=TEXTAFTER("abc","-",1,0,0,Z9)', [[""]]),
+        ('=TEXTBEFORE("abc","-",,,,Z9)', [[""]]),
+        ('=ISTEXT(TEXTAFTER("abc","-",1,0,0,Z9))', [["TRUE"]]),
+        ('=TEXTAFTER("abc","-",1,0,0,)', [[NA]]),  # omitted, not blank
+        ('=TEXTAFTER("abc","-",1,0,0,5)', [["5"]]),
+        ('=TEXTAFTER("abc","-",1,0,0,TRUE)', [["TRUE"]]),
+        ('=TEXTAFTER("abc","-",1,0,0,Y1:Y2)', [[""], [""]]),
+        ('=TEXTAFTER("abc","-",1,0,0,1/0)', [[DIV]]),
+        ('=TEXTAFTER("a-b-c","-",)', [["b-c"]]),
+        ('=TEXTAFTER("a-b-c","-",,0)', [["b-c"]]),
+        ('=TEXTAFTER("a-b-c","-",Z9)', [[VAL]]),
+        ('=TEXTAFTER("ab","-long",)', [[NA]]),
+    ],
+)
+def test_textafter_blank_and_omitted_arguments(formula, want) -> None:
+    """Confirmed in Excel for Mac, 2026-12-24."""
+    assert _spilled(formula) == want
+
+
+FIT = "{2;4;7},{1;2;3}"
+
+
+@pytest.mark.parametrize(
+    ("formula", "want"),
+    [
+        (f"=LINEST({FIT},{{FALSE,TRUE}})", [[2.2142857, 2.5]]),
+        (f"=LINEST({FIT},{{FALSE,TRUE}},{{TRUE;FALSE}})", [[2.2142857, 2.5]] * 2),
+        (f"=LINEST({FIT},{{FALSE}})", [[2.2142857]]),
+        (f"=LINEST({FIT},TRUE,{{TRUE,FALSE}})", [[2.5, 2.5]]),
+        (f"=LOGEST({FIT},{{FALSE,TRUE}})", [[1.9435833, 1.8708287]]),
+        ("=LINEST({2;4;7},{1,10;2,15;3,25},{FALSE,TRUE})", [[0.0666667, 0.2]]),
+    ],
+)
+def test_linest_gives_its_first_coefficient_per_array_flag(formula, want) -> None:
+    """Confirmed in Excel for Mac, 2026-12-24."""
+    got = _spilled(formula)
+    assert len(got) == len(want)
+    for a, b in zip(got, want, strict=True):
+        assert a == pytest.approx(b, rel=1e-6)
+
+
+def test_linest_array_flag_keeps_an_error_in_its_place() -> None:
+    assert _spilled(f'=LINEST({FIT},{{"abc",#N/A}})') == [[VAL, NA]]
+
+
+def test_formulatext_gives_one_result_per_cell() -> None:
+    """Confirmed in Excel for Mac, 2026-12-24."""
+    g = Grid()
+    g.mode = Mode.EXCEL
+    g._apply_mode_libs()
+    for c, r, t in ((12, 0, "=1+1"), (12, 1, "=B1*2"), (12, 2, "7"), (13, 0, '="t"')):
+        g.setcell(c, r, t)
+    g.setcell(15, 0, "=FORMULATEXT(M1:N3)")
+    got = [[(cl := g.cell(15 + c, r)).err or cl.sval for c in range(2)] for r in range(3)]
+    assert got == [["=1+1", '="t"'], ["=B1*2", NA], [NA, NA]]
+    g.setcell(3, 0, "=FORMULATEXT(M2)")
+    assert g.cell(3, 0).sval == "=B1*2"
+    g.setcell(3, 0, "=ROWS(FORMULATEXT(M:M))")
+    assert g.cell(3, 0).val == 1048576

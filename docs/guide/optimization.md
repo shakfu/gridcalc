@@ -23,7 +23,9 @@ Other cells the model reads:
 
 - A formula cell that reads a decision variable, directly or through other formulas, is inlined. With `B1` holding `=2*A1`, the constraint `=B1<=10` means `2*A1<=10`. A helper that cannot be inlined is refused, naming the cell.
 
-- Any other cell is a parameter: its current value is a constant. Text is refused, naming the cell, except inside a `SUM` range, which skips it.
+- Any other cell is a parameter: its current value is a constant. Text is refused, naming the cell, except inside a `SUM` range, which skips it, and a `SUMPRODUCT` range, which counts it as 0.
+
+Formulas may use `+ - * /`, `%`, `SUM` and `SUMPRODUCT`, as in `=SUMPRODUCT($A$1:$C$1,A5:C5)<=40`. The ranges of a `SUMPRODUCT` must be the same size.
 
 A strict `<` or `>` constraint needs integer variables with integer coefficients, and tightens by one: `=A1<5` becomes `A1<=4`. Any other strict constraint is refused.
 

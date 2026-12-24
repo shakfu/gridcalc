@@ -1,4 +1,6 @@
 import * as Select from '@radix-ui/react-select'
+import type { AgentAccess } from '../bridge/types'
+import type { Agent } from '../hooks/useAgent'
 import type { Workbook } from '../hooks/useWorkbook'
 
 // The active-sheet dropdown. A single-sheet workbook has nothing to pick, so it
@@ -33,7 +35,52 @@ function SheetSelect({ wb }: { wb: Workbook }) {
   )
 }
 
-export function Toolbar({ wb, onFormat }: { wb: Workbook; onFormat: (spec: string) => void }) {
+const ACCESS: { value: AgentAccess; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'read', label: 'Read' },
+  { value: 'edit', label: 'Edit' },
+]
+
+// What an agent connected through `gridcalc-mcp --app` may do to this workbook.
+function AgentSelect({ agent, disabled }: { agent: Agent; disabled: boolean }) {
+  return (
+    <Select.Root
+      value={agent.access}
+      onValueChange={(v) => void agent.setAccess(v as AgentAccess)}
+      disabled={disabled}
+    >
+      <Select.Trigger
+        className={'select-trigger' + (agent.access === 'off' ? '' : ' agent-on')}
+        aria-label="Agent access"
+        title="What an AI agent may do to this workbook. It cannot save."
+      >
+        <Select.Value />
+        <Select.Icon className="select-icon">▾</Select.Icon>
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Content className="select-content" position="popper" sideOffset={4}>
+          <Select.Viewport>
+            {ACCESS.map(({ value, label }) => (
+              <Select.Item key={value} value={value} className="select-item">
+                <Select.ItemText>{label}</Select.ItemText>
+              </Select.Item>
+            ))}
+          </Select.Viewport>
+        </Select.Content>
+      </Select.Portal>
+    </Select.Root>
+  )
+}
+
+export function Toolbar({
+  wb,
+  agent,
+  onFormat,
+}: {
+  wb: Workbook
+  agent: Agent
+  onFormat: (spec: string) => void
+}) {
   const disabled = !wb.ready
   return (
     <div className="toolbar">
@@ -88,6 +135,9 @@ export function Toolbar({ wb, onFormat }: { wb: Workbook; onFormat: (spec: strin
       <span className="tool-sep" />
       <span className="tool-label">Sheet</span>
       <SheetSelect wb={wb} />
+      <span className="tool-sep" />
+      <span className="tool-label">Agent access</span>
+      <AgentSelect agent={agent} disabled={disabled} />
 
       <span className="tool-spacer" />
       {/* The unsaved marker matches the window title's trailing `*`. */}

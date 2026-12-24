@@ -1,7 +1,19 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Toolbar } from './Toolbar'
+import type { Agent } from '../hooks/useAgent'
 import type { Workbook } from '../hooks/useWorkbook'
+
+const agent: Agent = {
+  access: 'off',
+  edits: 0,
+  message: '',
+  sheet: '',
+  cells: [],
+  question: null,
+  setAccess: vi.fn(async () => {}),
+  answer: vi.fn(async () => {}),
+}
 
 function makeWb(overrides: Partial<Workbook> = {}): Workbook {
   return {
@@ -19,6 +31,7 @@ function makeWb(overrides: Partial<Workbook> = {}): Workbook {
     fail: vi.fn(),
     markDirty: vi.fn(),
     touched: vi.fn(),
+    changedOutside: vi.fn(async () => {}),
     actions: {
       open: vi.fn(async () => {}),
       save: vi.fn(async () => {}),
@@ -41,35 +54,35 @@ function makeWb(overrides: Partial<Workbook> = {}): Workbook {
 
 test('Save button calls the save action', async () => {
   const wb = makeWb()
-  render(<Toolbar wb={wb} onFormat={() => {}} />)
+  render(<Toolbar agent={agent} wb={wb} onFormat={() => {}} />)
   await userEvent.setup().click(screen.getByRole('button', { name: 'Save' }))
   expect(wb.actions.save).toHaveBeenCalledOnce()
 })
 
 test('the Bold button emits a bold format spec', async () => {
   const onFormat = vi.fn()
-  render(<Toolbar wb={makeWb()} onFormat={onFormat} />)
+  render(<Toolbar agent={agent} wb={makeWb()} onFormat={onFormat} />)
   await userEvent.setup().click(screen.getByRole('button', { name: 'B' }))
   expect(onFormat).toHaveBeenCalledWith('b')
 })
 
 test('shows the loaded filename', () => {
-  render(<Toolbar wb={makeWb()} onFormat={() => {}} />)
+  render(<Toolbar agent={agent} wb={makeWb()} onFormat={() => {}} />)
   expect(screen.getByText('book.json')).toBeInTheDocument()
 })
 
 test('marks the filename when there are unsaved changes', () => {
-  render(<Toolbar wb={makeWb({ dirty: true })} onFormat={() => {}} />)
+  render(<Toolbar agent={agent} wb={makeWb({ dirty: true })} onFormat={() => {}} />)
   expect(screen.getByText(/book\.json \*/)).toBeInTheDocument()
 })
 
 test('a single-sheet workbook shows a static label, not a dropdown', () => {
-  render(<Toolbar wb={makeWb({ sheets: { active: 0, names: ['Sheet1'] } })} onFormat={() => {}} />)
+  render(<Toolbar agent={agent} wb={makeWb({ sheets: { active: 0, names: ['Sheet1'] } })} onFormat={() => {}} />)
   expect(screen.getByText('Sheet1')).toBeInTheDocument()
   expect(screen.queryByLabelText('Active sheet')).not.toBeInTheDocument()
 })
 
 test('toolbar actions are disabled until the bridge is ready', () => {
-  render(<Toolbar wb={makeWb({ ready: false })} onFormat={() => {}} />)
+  render(<Toolbar agent={agent} wb={makeWb({ ready: false })} onFormat={() => {}} />)
   expect(screen.getByRole('button', { name: 'Open' })).toBeDisabled()
 })

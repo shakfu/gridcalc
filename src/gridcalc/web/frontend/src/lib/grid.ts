@@ -76,7 +76,7 @@ export function clamp(v: number, hi: number): number {
 // the same thing, but a shadow price means much more sitting on the constraint
 // row it belongs to than in a column of numbers -- reading the model off the
 // grid is the thing a terminal cannot do.
-export type CellRole = 'objective' | 'decision' | 'binding' | 'slack'
+export type CellRole = 'objective' | 'decision' | 'binding' | 'slack' | 'agent'
 
 export interface CellAnnotation {
   role: CellRole

@@ -26,8 +26,9 @@ Design notes:
   works without parsing anything:
 
   - ``0`` -- the operation ran and succeeded.
-  - ``2`` -- it ran and produced a negative result: INFEASIBLE, UNBOUNDED, or
-    a goal-seek that iterated without converging. There is output to read.
+  - ``2`` -- it ran and produced a negative result: INFEASIBLE, UNBOUNDED, a
+    goal-seek that iterated without converging, or a ``--check`` that found a
+    difference. There is output to read.
   - ``1`` -- it never ran: bad spec, missing file, no such model, or a
     goal-seek rejected before searching (a non-formula target, a bracket with
     no sign change). The message is on stderr and stdout is empty.
@@ -79,6 +80,7 @@ HEADLESS_FLAGS = (
     "set_values",
     "inputs",
     "get_values",
+    "check",
 )
 
 
@@ -177,6 +179,18 @@ def add_headless_arguments(p: argparse.ArgumentParser) -> None:
         metavar="FORMULA",
         help="evaluate a formula against the workbook and report its value; "
         "repeatable. Never modifies the sheet.",
+    )
+    g.add_argument(
+        "--check",
+        action="store_true",
+        help="compare each formula in an .xlsx with the value Excel saved for it. "
+        "Runs alone. Exits 2 if any differ.",
+    )
+    g.add_argument(
+        "--tolerance",
+        type=float,
+        metavar="REL",
+        help="with --check, the relative difference two numbers may have (default: 1e-9)",
     )
     g.add_argument(
         "--convert",
@@ -455,6 +469,26 @@ def read_inputs(path: str) -> dict[str, Any] | list[dict[str, Any]]:
     return cast("dict[str, Any] | list[dict[str, Any]]", data)
 
 
+def run_check(args: argparse.Namespace) -> dict[str, Any]:
+    """Compare the workbook with the values Excel saved in it."""
+    from .xlsxcheck import REL_TOL, CheckError, check
+
+    # It holds volatile formulas at Excel's values, so no other operation can use the grid.
+    if args.sheet or any(getattr(args, n, None) for n in HEADLESS_FLAGS if n != "check"):
+        raise CliError("--check compares the whole workbook and runs without other operations")
+    tol = REL_TOL if args.tolerance is None else args.tolerance
+    if not 0 <= tol < 1:
+        raise CliError(f"--tolerance must be at least 0 and below 1, got {tol:g}")
+    if not args.file:
+        raise CliError("--check needs a workbook: gridcalc FILE.xlsx --check")
+    try:
+        return check(args.file, tol)
+    except CheckError as exc:
+        raise CliError(str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 -- as in `_load`
+        raise CliError(str(exc) or f"could not check workbook: {args.file}") from exc
+
+
 def run_convert(g: Grid, path: str) -> dict[str, Any]:
     try:
         fmt = save_workbook(g, path)
@@ -560,6 +594,31 @@ def _text_model(d: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _text_check(d: dict[str, Any]) -> list[str]:
+    def show(v: Any) -> str:
+        return v["error"] if isinstance(v, dict) else "(blank)" if v is None else json.dumps(v)
+
+    lines = [
+        f"compared:   {d['compared']} of {d['formulas']} formulas",
+        f"agree:      {d['agree']}",
+    ]
+    skipped = [f"{n} {k.replace('_', ' ')}" for k, n in d["not_compared"].items() if n]
+    if skipped:
+        lines.append("skipped:    " + ", ".join(skipped))
+    lines += [f"warning:    {w}" for w in d.get("warnings", ())]
+    if d["mismatches"]:
+        lines.append(f"mismatches: {len(d['mismatches'])}")
+    for m in d["mismatches"]:
+        at = f" (at {m['differs_at']})" if "differs_at" in m else ""
+        lines.append(f"  {m['cell']}  {m['formula']}")
+        lines.append(f"    Excel {show(m['excel'])}, gridcalc {show(m['gridcalc'])}{at}")
+        if "message" in m:
+            lines.append(f"    {m['message']}")
+    if d["downstream"]:
+        lines.append(f"downstream: {d['downstream']} more formulas read a mismatch and differ too")
+    return lines
+
+
 def render_text(result: dict[str, Any]) -> str:
     lines: list[str] = []
     for key, render in (
@@ -568,6 +627,7 @@ def render_text(result: dict[str, Any]) -> str:
         ("solve", _text_solve),
         ("goal", _text_goal),
         ("sweep", _text_sweep),
+        ("check", _text_check),
     ):
         if key in result:
             if lines:
@@ -612,6 +672,11 @@ def run(args: argparse.Namespace, out: TextIO | None = None, err: TextIO | None 
     result: dict[str, Any] = {}
     failed = False
     try:
+        if getattr(args, "tolerance", None) is not None and not getattr(args, "check", False):
+            raise CliError("--tolerance needs --check")
+        if getattr(args, "check", False):
+            result["check"] = run_check(args)
+            return _emit(args, result, bool(result["check"]["mismatches"]), out)
         g = _load(args.file, getattr(args, "trust", False), err, getattr(args, "model", False))
         for warning in g.load_warnings:
             print(f"gridcalc: warning: {warning}", file=err)
@@ -700,7 +765,10 @@ def run(args: argparse.Namespace, out: TextIO | None = None, err: TextIO | None 
     except CliError as exc:
         print(f"gridcalc: {exc}", file=err)
         return EXIT_ERROR
+    return _emit(args, result, failed, out)
 
+
+def _emit(args: argparse.Namespace, result: dict[str, Any], failed: bool, out: TextIO) -> int:
     if args.format == "json":
         print(json.dumps(result, indent=2, sort_keys=False, allow_nan=False), file=out)
     else:

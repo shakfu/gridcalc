@@ -6,6 +6,12 @@ Open tasks, ordered by priority within each section. Resolved items live in CHAN
 
 ## High
 
+### Agents
+
+- [ ] **`gridcalc-mcp` ignores a cancellation.** It reads the next message only when the current request ends.
+
+- [ ] **Agent access to the open workbook on Windows.** `gridcalc.live` uses a Unix socket; a named pipe needs its access rights checked (`docs/dev/live-workbook.md`).
+
 ### Excel compatibility
 
 - [ ] **Links left at Excel's saved value.** `[1]!Name` (a name in the linked book) and a link read through `INDIRECT` or `OFFSET`. An xlsx saved from JSON has no link parts, since JSON keeps only the cached cells; `save_losses` reports it.
@@ -54,7 +60,7 @@ Open tasks, ordered by priority within each section. Resolved items live in CHAN
 
 ### Excel compatibility
 
-- [ ] **Arrays do not broadcast to an outer product.** `=SEQUENCE(3)*TRANSPOSE(SEQUENCE(3))` is `#VALUE!`; Excel gives a 3x3 array. A column against a row should expand both to their combined shape.
+- [ ] **`FORMULATEXT` of its own cell is `#CIRC!`**; Excel gives the text (`FORMULATEXT.xlsx` `A13`). The function reads no value, so it needs no dependency on the cell.
 
 ### Iterative calculation
 

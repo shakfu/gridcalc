@@ -167,3 +167,68 @@ def test_the_sheet_filter_keeps_its_criteria_on_their_columns() -> None:
     assert gone.startswith('<autoFilter ref="B2:C9">')
     assert gone.count("<filterColumn") == 1 and 'colId="1"' in gone
     assert _shift_autofilter(_AF, "C", 0, +1).startswith('<autoFilter ref="C2:E9">')
+
+
+def _parse_all(path):
+    """Every XML part of ``path`` parsed: a strict reader such as Excel must open it."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    with zipfile.ZipFile(path) as z:
+        return {
+            n: ET.fromstring(z.read(n))  # noqa: S314 -- our own file
+            for n in z.namelist()
+            if n.endswith((".xml", ".rels"))
+        }
+
+
+def test_a_saved_filter_is_valid_xml(tmp_path):
+    """`xr:uid` was written to sheets that do not declare `xr`, and Excel opened none of it."""
+    from gridcalc.loader import load_workbook, save_workbook
+
+    save_workbook(load_workbook(SAVED), tmp_path / "out.xlsx")
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    sheet = _parse_all(tmp_path / "out.xlsx")["xl/worksheets/sheet2.xml"]
+    af = sheet.find(f"{ns}autoFilter")
+    assert af is not None
+    assert af.attrib == {"ref": "A1:A9"}
+    assert [f.get("val") for f in af.iter(f"{ns}filter")] == ["1", "16", "32", "4", "64"]
+
+
+def test_prefixed_filter_content_is_dropped_and_values_are_not():
+    from gridcalc.xlsx_styles import _without_prefixes
+
+    xml = (
+        '<autoFilter ref="A1:B9" xr:uid="{0}"><filterColumn colId="0"><filters>'
+        '<filter val="a b:c="/><filter val="x:y"/></filters></filterColumn>'
+        "<mc:AlternateContent><mc:Choice Requires='x14'/></mc:AlternateContent>"
+        '<extLst><ext uri="u"><x14:f/></ext></extLst></autoFilter>'
+    )
+    assert _without_prefixes(xml) == (
+        '<autoFilter ref="A1:B9"><filterColumn colId="0"><filters>'
+        '<filter val="a b:c="/><filter val="x:y"/></filters></filterColumn></autoFilter>'
+    )
+
+
+def test_a_filter_or_table_refers_to_no_differential_format():
+    """gridcalc writes no `dxfs`, and Excel opens no file that refers to a missing one."""
+    from gridcalc.xlsx_styles import without_dxfs
+
+    colour = (
+        '<autoFilter ref="A1:B9"><filterColumn colId="0"><colorFilter dxfId="0"/></filterColumn>'
+        '<filterColumn colId="1"><filters><filter val=\' dxfId="1"\'/></filters></filterColumn>'
+        '<sortState ref="A2:B9"><sortCondition sortBy="cellColor" ref="A2:A9" dxfId="1"/>'
+        "</sortState></autoFilter>"
+    )
+    kept = "<filter val=' dxfId=\"1\"'/>"
+    out = without_dxfs(colour)
+    assert kept in out
+    assert "dxfId" not in out.replace(kept, "")
+    assert "sortState" not in out
+    assert "colorFilter" not in out
+    by_value = '<sortState ref="A2:B9"><sortCondition ref="A2:A9"/></sortState>'
+    assert without_dxfs(by_value) == by_value
+    table = (
+        '<table id="1" headerRowDxfId="4" ref="A1:B9"><tableColumn id="1" dataDxfId="3"/></table>'
+    )
+    assert without_dxfs(table) == '<table id="1" ref="A1:B9"><tableColumn id="1"/></table>'

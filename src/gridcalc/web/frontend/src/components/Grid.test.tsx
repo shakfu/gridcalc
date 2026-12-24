@@ -643,3 +643,42 @@ test('the hint request carries the edited cell, and non-functions show their kin
   expect(options.map((o) => o.textContent)).toEqual(['Amountcolumn', '#Allitem'])
   expect(spy).toHaveBeenLastCalledWith('=[', 2, 0, 5) // F1
 })
+
+// Types 42 over A1 while an agent changes it, and returns what the cell ends up holding.
+async function editDuringAgentChange(replace: boolean, start: string) {
+  const onConflict = vi.fn(async () => replace)
+  const { cells, scroll, cellEditor } = renderGrid({ onConflict })
+  await waitFor(() => cells().getByText('gridcalc demo'))
+  scroll.focus()
+  const user = userEvent.setup()
+  await user.keyboard(start)
+  await waitFor(() => expect(cellEditor()).toBeInTheDocument())
+  await act(async () => {
+    await bridge.set_cell(0, 0, 'from the agent')
+  })
+  await user.clear(cellEditor())
+  await user.type(cellEditor(), '42')
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(onConflict).toHaveBeenCalledWith('A1', 'from the agent'))
+  await waitFor(() => expect(cells().getByText(replace ? '42' : 'from the agent')).toBeInTheDocument())
+}
+
+test('typing over a cell the agent changed asks, and keeps its change on no', () =>
+  editDuringAgentChange(false, '{Enter}'))
+
+test('typing over a cell the agent changed asks, and replaces it on yes', () =>
+  editDuringAgentChange(true, 'x'))
+
+test('an edit to a cell nobody else changed does not ask', async () => {
+  const onConflict = vi.fn(async () => false)
+  const { cells, scroll, cellEditor } = renderGrid({ onConflict })
+  await waitFor(() => cells().getByText('gridcalc demo'))
+  scroll.focus()
+  const user = userEvent.setup()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(cellEditor()).toBeInTheDocument())
+  await user.clear(cellEditor())
+  await user.type(cellEditor(), '42{Enter}')
+  await waitFor(() => expect(cells().getByText('42')).toBeInTheDocument())
+  expect(onConflict).not.toHaveBeenCalled()
+})

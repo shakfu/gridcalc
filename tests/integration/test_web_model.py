@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import inspect
 import json
+from contextlib import contextmanager
 
 import pytest
 
@@ -32,11 +33,12 @@ _BRIDGE = """
 """
 
 
-@pytest.fixture
-def page(beer):
+@contextmanager
+def real_page(grid):
+    """The built page over a real ``Api`` for ``grid``, which is ``page.api``."""
     if not _bundle_built():
         pytest.skip("web bundle not built; run `make web-build`")
-    api = Api(beer)
+    api = Api(grid)
     names = [n for n, f in inspect.getmembers(Api, inspect.isfunction) if not n.startswith("_")]
 
     def call(name: str, args: str) -> str:
@@ -55,6 +57,12 @@ def page(beer):
         pg.api = api  # type: ignore[attr-defined]
         yield pg
         browser.close()
+
+
+@pytest.fixture
+def page(beer):
+    with real_page(beer) as pg:
+        yield pg
 
 
 def _menu(page, item: str) -> None:

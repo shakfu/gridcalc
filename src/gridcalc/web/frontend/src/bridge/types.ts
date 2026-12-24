@@ -56,6 +56,9 @@ export interface SaveResult {
   // happens anyway, so a half-written model is not lost.
   problems?: string[]
   needs_path?: boolean
+  // Someone else changed the file at `path` since it was opened. Nothing was
+  // written; `save(path, true)` replaces it.
+  changed_on_disk?: boolean
   cancelled?: boolean
   error?: string
 }
@@ -383,7 +386,7 @@ export interface PywebviewApi {
   move_sheet(name: string, index: number): Promise<SheetsResult>
   undo(): Promise<OkResult>
   redo(): Promise<OkResult>
-  save(path?: string): Promise<SaveResult>
+  save(path?: string, overwrite?: boolean): Promise<SaveResult>
   save_dialog(): Promise<SaveResult>
   open_dialog(): Promise<OpenResult>
   open_file(path: string, policy?: TrustPolicy | null): Promise<OpenResult>
@@ -393,7 +396,11 @@ export interface PywebviewApi {
   stats(r0: number, c0: number, r1: number, c1: number): Promise<Stats>
   cell_source(r: number, c: number): Promise<string>
   formula_hint(text: string, caret?: number, r?: number, c?: number): Promise<FormulaHint>
-  set_cell(r: number, c: number, text: string): Promise<OkResult>
+  // With `expected`, a cell that no longer holds that text is left alone.
+  set_cell(r: number, c: number, text: string, expected?: string): Promise<SetCellResult>
+  set_agent_access(access: AgentAccess): Promise<{ ok: boolean; error?: string }>
+  agent_status(): Promise<AgentStatus>
+  answer_agent(question: number, allow: boolean): Promise<OkResult>
   clear_range(r0: number, c0: number, r1: number, c1: number): Promise<OkResult>
   set_format(
     r0: number,
@@ -536,6 +543,32 @@ export interface ModelBox {
   r1: number
   c1: number
   problem: string
+}
+
+export interface SetCellResult extends OkResult {
+  // Nothing was written: the cell holds this text now, not `expected`.
+  conflict?: string
+}
+
+export type AgentAccess = 'off' | 'read' | 'edit'
+
+// A model an agent wants to run, waiting for the user's answer.
+export interface AgentQuestion {
+  id: number
+  sheet: string
+  backend: string
+  text: string
+}
+
+export interface AgentStatus {
+  access: AgentAccess
+  // Rises with each agent edit; `message` describes the last.
+  edits: number
+  message: string
+  // The active sheet, and the cells of it the agent's last edit changed.
+  sheet: string
+  cells: string[]
+  question: AgentQuestion | null
 }
 
 declare global {

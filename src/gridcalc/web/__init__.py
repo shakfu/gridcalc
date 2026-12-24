@@ -72,6 +72,7 @@ import importlib.util
 import inspect
 import math
 import os
+import secrets
 import sys
 import threading
 from collections.abc import Callable, Iterable
@@ -98,6 +99,7 @@ from ..engine import (
     ref,
 )
 from ..formula.lexer import entry_text
+from ..live import ACCESS, InUse, LiveWorkspace, Share
 from ..loader import demo_grid, load_workbook, needs_trust, save_workbook
 from ..opt import OptError, OptModel, cells_to_spec, parse_bounds, parse_cells
 from ..report import goal_json, solve_json, sweep_json
@@ -110,11 +112,18 @@ from ..undo import UndoManager
 # a time, and the true count rides along separately.
 MAX_SEARCH_MATCHES = 1000
 
+# Changed cells outlined after one agent edit.
+MAX_AGENT_CELLS = 1000
+
+# How long an agent's model run waits for the user to allow it.
+ANSWER_S = 120.0
+
 _T = TypeVar("_T")
 
 # Public methods that wait on the user in a native dialog rather than on the
-# engine; they reach the workbook only through methods that do lock.
-_UNLOCKED = frozenset({"save_dialog", "open_dialog"})
+# engine and reach the workbook only through methods that do lock, and the
+# polled agent status, which must answer while a long call holds the lock.
+_UNLOCKED = frozenset({"save_dialog", "open_dialog", "agent_status", "answer_agent"})
 
 
 def _serialised(cls: type[_T]) -> type[_T]:
@@ -169,6 +178,15 @@ class Api:
         # finish, held until `solve_status` hands it to the client.
         self._job: Any = None
         self._solve_result: dict[str, Any] | None = None
+        # Agent access to this workbook (`gridcalc.live`), off until the user allows it.
+        self._changes = 0
+        self._session = secrets.token_hex(4)
+        self._live = LiveWorkspace(self, self._ask_model, self._agent_edited)
+        self._share: Share | None = None
+        self._agent: dict[str, Any] = {"edits": 0, "message": "", "cells": []}
+        self._question: dict[str, Any] | None = None
+        self._answered = threading.Event()
+        self._allowed = False
         g.dirty = 0  # a freshly loaded (or demo) workbook is not user-modified
 
     def dims(self) -> dict[str, Any]:
@@ -279,13 +297,16 @@ class Api:
         cell = (int(c), int(r)) if r is not None and c is not None else None
         return dataclasses.asdict(formulahelp.hint(self._g, text or "", caret, cell))
 
-    def set_cell(self, r: int, c: int, text: str) -> dict[str, Any]:
+    def set_cell(self, r: int, c: int, text: str, expected: str | None = None) -> dict[str, Any]:
         """Write a cell's source, recalc, and report success.
 
         The client re-requests its current viewport afterwards, since a recalc
-        may change any number of dependent cells.
+        may change any number of dependent cells. With ``expected``, a cell
+        whose text is something else is left alone, and ``conflict`` is that text.
         """
         g = self._g
+        if expected is not None and (now := self.cell_source(r, c)) != expected:
+            return {"ok": True, "dirty": self._dirty, "conflict": now}
         self._undo.save_cell(g, int(c), int(r))
         g.setcell(int(c), int(r), entry_text(text) if text is not None else "")
         g.recalc()
@@ -690,18 +711,22 @@ class Api:
             return f"index out of range: {exc}"
         return str(exc)
 
-    def save(self, path: str | None = None) -> dict[str, Any]:
+    def save(self, path: str | None = None, overwrite: bool = False) -> dict[str, Any]:
         """Write the workbook to ``path`` or its current filename.
 
         Format follows the extension: ``.xlsx`` / ``.csv`` / otherwise JSON.
         Returns ``{"ok": True, "path": ...}`` on success, ``{"needs_path":
         True}`` when there is no filename to save to (the demo), so the client
-        can prompt via :meth:`save_dialog`.
+        can prompt via :meth:`save_dialog`. ``{"changed_on_disk": True}`` means
+        someone else changed the file since it was opened and nothing was
+        written; ``overwrite`` replaces it anyway.
         """
         g = self._g
         target = path or (getattr(g, "filename", "") or "")
         if not target:
             return {"ok": False, "needs_path": True}
+        if not overwrite and g.changed_on_disk(target):
+            return {"ok": False, "changed_on_disk": True, "path": target}
         try:
             save_workbook(g, target)
         except OSError as exc:
@@ -823,6 +848,10 @@ class Api:
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": str(exc) or type(exc).__name__}
         self._g = g
+        self._changes += 1
+        self.set_agent_access("off")
+        self._live.reset()
+        self._agent = {"edits": 0, "message": "", "cells": []}
         self._undo.clear()
         self._clip = None
         self._mark_clean()
@@ -910,6 +939,8 @@ class Api:
         already made.
         """
         self._g.dirty = 1
+        self._changes += 1
+        self._agent["cells"] = []
         if not self._dirty:
             self._dirty = True
             self._retitle()
@@ -922,6 +953,86 @@ class Api:
         self._dirty = False
         self._retitle()
         self._sync_close_guard()
+
+    # --- agent access (gridcalc.live) -------------------------------------
+
+    def _revision(self) -> str:
+        return f"{self._session}-{self._changes}"
+
+    def set_agent_access(self, access: str) -> dict[str, Any]:
+        """Let an agent read or edit this workbook, or stop it: "off", "read" or "edit"."""
+        if access not in ACCESS:
+            return {"ok": False, "error": f"agent access is one of {', '.join(ACCESS)}"}
+        if access != "off" and self._g.mode == Mode.PYTHON:
+            return {
+                "ok": False,
+                "error": "a PYTHON-mode workbook cannot be shared: its formulas are code",
+            }
+        if access == "off":
+            self._answer(False)
+            if self._share is not None:
+                self._share.close()
+                self._share = None
+        elif self._share is None:
+            try:
+                self._share = Share(self._live)
+            except (InUse, OSError) as exc:
+                return {"ok": False, "error": str(exc)}
+        self._live.access = access
+        return {"ok": True, **self.agent_status()}
+
+    def agent_status(self) -> dict[str, Any]:
+        """The access level, the agent's last edit, and a model waiting for the user's answer.
+
+        ``edits`` rises with each agent edit. ``cells`` are those it changed on
+        the active sheet, until the next change by either side.
+        """
+        name = self._g._active.name
+        agent, question = self._agent, self._question
+        return {
+            "access": self._live.access,
+            "edits": agent["edits"],
+            "message": agent["message"],
+            "sheet": name,
+            "cells": [self._a1((c, r)) for s, c, r in agent["cells"] if s == name],
+            "question": question,
+        }
+
+    def answer_agent(self, question: int, allow: bool) -> dict[str, Any]:
+        """Answer the pending model question, by its id."""
+        q = self._question
+        if q is not None and q["id"] == question:
+            self._answer(allow is True)
+        return {"ok": True}
+
+    def _answer(self, allow: bool) -> None:
+        self._allowed = allow
+        self._question = None
+        self._answered.set()
+
+    def _ask_model(self, sheet: str, backend: str, text: str) -> bool:
+        """Show the user a model the agent wants to run; wait for the answer, off the lock."""
+        self._answered.clear()
+        self._question = {
+            "id": secrets.randbits(31),
+            "sheet": sheet,
+            "backend": backend,
+            "text": text,
+        }
+        if not self._answered.wait(ANSWER_S):
+            self._question = None
+            return False
+        return self._allowed
+
+    def _agent_edited(self, tool: str, cells: list[tuple[str, int, int]]) -> None:
+        n = len(cells)
+        where = ", ".join(sorted({s for s, _, _ in cells})[:3])
+        what = f"{n} cell{'s' if n != 1 else ''} on {where}" if cells else tool.replace("_", " ")
+        self._agent = {
+            "edits": self._agent["edits"] + 1,
+            "message": f"Agent: {what}",
+            "cells": cells[:MAX_AGENT_CELLS],
+        }
 
     # --- cross-tab models (docs/guide/models.md) -------------------------
 
@@ -1596,7 +1707,10 @@ def run(path: str | None = None) -> None:
     if window is None:
         raise OSError("could not create the webview window")
     api._window = window
-    webview.start(gui=_gui_backend())
+    try:
+        webview.start(gui=_gui_backend())
+    finally:
+        api.set_agent_access("off")
 
 
 def cli_parser() -> argparse.ArgumentParser:

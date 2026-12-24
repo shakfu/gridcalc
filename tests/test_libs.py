@@ -2178,6 +2178,16 @@ class TestTextParse:
         assert result.data == ["a", "b", "c", "d"]
         assert result.cols == 2
 
+    def test_textsplit_fills_short_rows(self) -> None:
+        from gridcalc.libs.xlsx import TEXTSPLIT
+
+        result = TEXTSPLIT("a;b,c", ",", ";")
+        assert isinstance(result, Vec)
+        assert result.data == ["a", ExcelError.NA, "b", "c"]
+        padded = TEXTSPLIT("a;b,c", ",", ";", pad_with="-")
+        assert isinstance(padded, Vec)
+        assert padded.data == ["a", "-", "b", "c"]
+
 
 class TestNumberBase:
     def test_dec_to_base(self) -> None:
@@ -2865,9 +2875,40 @@ class TestRegressionFamily:
         y = Vec([2.0, 4.0, 6.0])
         result = LINEST(y, x, False)
         assert isinstance(result, Vec)
-        # No intercept reported.
-        assert len(result.data) == 1
-        assert math.isclose(result.data[0], 2.0, abs_tol=1e-9)
+        # Excel reports the intercept as 0.
+        assert result.shape == (1, 2)
+        assert result.data == pytest.approx([2.0, 0.0])
+
+    def test_linest_no_constant_stats(self) -> None:
+        """Values saved by Excel for =LINEST({2;4;7},{1;2;3},FALSE,TRUE)."""
+        from gridcalc.libs.xlsx import LINEST
+
+        result = LINEST(Vec([2.0, 4.0, 7.0]), Vec([1.0, 2.0, 3.0]), False, True)
+        assert isinstance(result, Vec)
+        assert result.shape == (5, 2)
+        assert result.data[3] is ExcelError.NA
+        numbers = result.data[:3] + result.data[4:]
+        assert numbers == pytest.approx(
+            [2.2142857, 0, 0.1129385, 0.9948240, 0.4225771, 384.4, 2, 68.6428571, 0.3571429]
+        )
+
+    def test_linest_no_constant_two_regressors(self) -> None:
+        """Slopes stay in reverse order, with the zero intercept last."""
+        from gridcalc.libs.xlsx import LINEST
+
+        x = Vec([1.0, 1.0, 2.0, 1.0, 3.0, 2.0], cols=2)
+        y = Vec([5.0, 7.0, 12.0], cols=1)  # y = 2*x1 + 3*x2
+        result = LINEST(y, x, False)
+        assert isinstance(result, Vec)
+        assert result.data == pytest.approx([3.0, 2.0, 0.0])
+
+    def test_logest_no_constant(self) -> None:
+        """b is 1, as in =LOGEST({2,4,7},{1,2,3},FALSE) saved by Excel."""
+        from gridcalc.libs.xlsx import LOGEST
+
+        result = LOGEST(Vec([2.0, 4.0, 7.0], cols=3), Vec([1.0, 2.0, 3.0], cols=3), False)
+        assert isinstance(result, Vec)
+        assert result.data == pytest.approx([1.9435833, 1.0])
 
     def test_linest_stats_matrix(self) -> None:
         from gridcalc.libs.xlsx import LINEST

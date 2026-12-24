@@ -2055,3 +2055,105 @@ def test_a_running_solve_releases_the_gil():
         done.set()
         t.join()
     assert max(gaps) < 0.3
+
+
+# --- SUMPRODUCT ---
+
+
+def _sumproduct_grid(**cells: str):
+    """A1:A3 are variables, B1:B3 hold 2, 3, 4."""
+    g = make_grid()
+    for r in range(3):
+        g.setcell(0, r, "0")
+        g.setcell(1, r, str(r + 2))
+    for name, text in cells.items():
+        g.setcell(ord(name[0]) - 65, int(name[1:]) - 1, text)
+    return g
+
+
+VARS = {(0, 0), (0, 1), (0, 2)}
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "=SUMPRODUCT(A1:A3,B1:B3)",
+        "=SUMPRODUCT(B1:B3,A1:A3)",
+        "=SUMPRODUCT(A1:A3*B1:B3)",
+        "=SUMPRODUCT(-A3:A1,-B1:B3)",
+        "=SUMPRODUCT(A1:A3,B1:B3*2)/2",
+    ],
+)
+def test_sumproduct_is_linear(formula):
+    f = extract_linear(parse(formula), VARS, _sumproduct_grid())
+    assert f.coeffs == {(0, 0): 2.0, (0, 1): 3.0, (0, 2): 4.0}
+    assert f.constant == 0.0
+
+
+def test_sumproduct_reads_blocks_constants_and_helpers():
+    g = _sumproduct_grid(C1="5", C2="6", C3="7", D1="=2*A1", D2="1", D3="2")
+    f = extract_linear(parse("=SUMPRODUCT(B1:C3,C1:D3)"), VARS, g)
+    # B*C is constant; C*D holds 5*(2*A1) + 6*1 + 7*2.
+    assert f.coeffs == {(0, 0): 10.0}
+    assert f.constant == 2 * 5 + 3 * 6 + 4 * 7 + 6 + 14
+
+
+def test_sumproduct_counts_text_as_zero_only_in_a_plain_range():
+    g = _sumproduct_grid(B2="n/a")
+    f = extract_linear(parse("=SUMPRODUCT(A1:A3,B1:B3)"), VARS, g)
+    assert {k: v for k, v in f.coeffs.items() if v} == {(0, 0): 2.0, (0, 2): 4.0}
+    with pytest.raises(OptError, match="B2 holds text"):
+        extract_linear(parse("=SUMPRODUCT(A1:A3*B1:B3)"), VARS, g)
+
+
+def test_sumproduct_keeps_a_text_formula_that_reads_a_variable():
+    g = _sumproduct_grid(C1='=IF(A1>0,1,"none")', C2="1", C3="1")
+    with pytest.raises(NotLinear, match="C1"):
+        extract_linear(parse("=SUMPRODUCT(C1:C3,B1:B3)"), VARS, g)
+
+
+def test_sumproduct_refusals():
+    g = _sumproduct_grid()
+    for formula, why in (
+        ("=SUMPRODUCT(A1:A3,B1:B2)", "same size"),
+        ("=SUMPRODUCT(A1:A3*B1:B2)", "same size"),
+        ("=SUMPRODUCT(A1:A3,A1:A3)", "product of two"),
+    ):
+        with pytest.raises(NotLinear, match=why):
+            extract_linear(parse(formula), VARS, g)
+    g.add_sheet("Other")
+    with pytest.raises(OptError, match="cross-sheet"):
+        extract_linear(parse("=SUMPRODUCT(A1:A3,Other!B1:B3)"), VARS, g)
+
+
+def test_sumproduct_of_variables_is_quadratic():
+    from gridcalc.opt import extract_quadratic
+
+    f = extract_quadratic(parse("=SUMPRODUCT(A1:A3,A1:A3,B1:B3)"), VARS, _sumproduct_grid())
+    assert f.squares() == {(0, 0): 2.0, (0, 1): 3.0, (0, 2): 4.0}
+
+
+def test_solve_a_model_written_with_sumproduct():
+    """The layout Excel's Solver examples use: one row of variables, a row per constraint."""
+    from gridcalc.engine import Mode
+    from gridcalc.opt import solve
+
+    g = make_grid()
+    g.mode = Mode.EXCEL
+    g._apply_mode_libs()
+    rows = [["0", "0"], ["3", "5"], ["1", "0"], ["0", "2"], ["3", "2"]]
+    for r, row in enumerate(rows):
+        for c, text in enumerate(row):
+            g.setcell(c, r, text)
+    g.setcell(2, 1, "=SUMPRODUCT($A$1:$B$1,A2:B2)")
+    for r, cap in ((2, 4), (3, 12), (4, 18)):
+        g.setcell(2, r, f"=SUMPRODUCT($A$1:$B$1,A{r + 1}:B{r + 1})<={cap}")
+    res = solve(
+        g,
+        objective_cell=(2, 1),
+        decision_vars=[(0, 0), (1, 0)],
+        constraint_cells=[(2, 2), (2, 3), (2, 4)],
+        maximize=True,
+    )
+    assert res.objective == pytest.approx(36.0)
+    assert g.cell(2, 1).val == pytest.approx(36.0)

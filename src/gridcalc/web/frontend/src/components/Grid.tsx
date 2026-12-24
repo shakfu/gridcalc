@@ -66,6 +66,9 @@ interface GridProps {
   modelBoxes?: ModelBox[]
   // A bridge call failed; the app owns the user-visible channel for saying so.
   onError?: (msg: string) => void
+  // Set while something else can edit the workbook. Asked, with the cell's new
+  // text, before an edit replaces a change made since the edit began.
+  onConflict?: (ref: string, now: string) => Promise<boolean>
   // A mutation succeeded, so the workbook now has unsaved changes.
   onMutate?: () => void
   // Where this sheet was last left. Read once, at mount; `null` starts at A1.
@@ -104,6 +107,7 @@ export function Grid({
   annotations,
   modelBoxes,
   onError,
+  onConflict,
   onMutate,
   initialView,
   onViewChange,
@@ -469,20 +473,31 @@ export function Grid({
   // A newer edit supersedes one still waiting on its cell source, so a key
   // typed right after Enter is not overwritten when that source arrives.
   const editSeq = useRef(0)
+  // The cell's text when the edit began; undefined when nothing needs it.
+  const editBase = useRef<string | undefined>(undefined)
+  const checked = onConflict !== undefined
   const beginEdit = useCallback(
     async (r: number, c: number, initial?: string, inBar = false) => {
       const seq = ++editSeq.current
       putCur({ r, c })
       putAnchor({ r, c })
       resetPoint()
+      editBase.current = undefined
       let src = initial
-      if (src === undefined) src = (await guard('cell', () => bridge.cell_source(r, c))) ?? ''
+      if (src === undefined) {
+        src = (await guard('cell', () => bridge.cell_source(r, c))) ?? ''
+        if (seq === editSeq.current && checked) editBase.current = src
+      } else if (checked) {
+        void guard('cell', () => bridge.cell_source(r, c)).then((s) => {
+          if (s !== null && seq === editSeq.current) editBase.current = s
+        })
+      }
       if (seq !== editSeq.current) return
       setEditValue(src)
       setEditInBar(inBar)
       setEditing({ r, c })
     },
-    [guard, putCur, putAnchor],
+    [guard, putCur, putAnchor, checked],
   )
 
   const commit = useCallback(
@@ -493,14 +508,22 @@ export function Grid({
       setEditInBar(false)
       resetPoint()
       closeHint()
-      await mutate('write cell', () => bridge.set_cell(cell.r, cell.c, editValueRef.current))
+      const text = editValueRef.current
+      const base = onConflict ? editBase.current : undefined
+      editBase.current = undefined
+      await mutate('write cell', async () => {
+        const res = await bridge.set_cell(cell.r, cell.c, text, base)
+        if (res.conflict === undefined || !onConflict) return res
+        const replace = await onConflict(cellRef(cell.r, cell.c), res.conflict)
+        return replace ? bridge.set_cell(cell.r, cell.c, text) : res
+      })
       await refresh()
       scrollEl.current?.focus()
       if (move === 'down') moveCursor(cell.r + 1, cell.c, false)
       else if (move === 'right') moveCursor(cell.r, cell.c + 1, false)
       else void loadSource(cell.r, cell.c)
     },
-    [editing, refresh, moveCursor, mutate, loadSource],
+    [editing, refresh, moveCursor, mutate, loadSource, onConflict],
   )
 
   const cancelEdit = useCallback(() => {

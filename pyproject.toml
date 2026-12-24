@@ -113,6 +113,7 @@ docs = [
 [project.scripts]
 gridcalc = "gridcalc.tui:main"
 gridcalc-web = "gridcalc.web:run_cli"
+gridcalc-mcp = "gridcalc.mcp:main"
 
 [project.urls]
 Homepage = "https://github.com/shakfu/gridcalc"

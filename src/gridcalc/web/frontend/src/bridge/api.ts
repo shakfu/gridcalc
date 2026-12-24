@@ -92,7 +92,7 @@ export const bridge: PywebviewApi = {
   move_sheet: queued((name, index) => api().move_sheet(name, index)),
   undo: queued(() => api().undo()),
   redo: queued(() => api().redo()),
-  save: queued((path) => api().save(path)),
+  save: queued((path, overwrite) => api().save(path, overwrite)),
   save_dialog: queued(() => api().save_dialog()),
   open_dialog: queued(() => api().open_dialog()),
   open_file: queued((path, policy) => api().open_file(path, policy)),
@@ -102,7 +102,13 @@ export const bridge: PywebviewApi = {
   stats: (r0, c0, r1, c1) => api().stats(r0, c0, r1, c1),
   cell_source: (r, c) => api().cell_source(r, c),
   formula_hint: (text, caret, r, c) => api().formula_hint(text, caret, r, c),
-  set_cell: queued((r, c, text) => api().set_cell(r, c, text)),
+  set_cell: queued((r, c, text, expected) =>
+    expected === undefined ? api().set_cell(r, c, text) : api().set_cell(r, c, text, expected),
+  ),
+  set_agent_access: queued((access) => api().set_agent_access(access)),
+  // Not queued: an agent's question must reach the user while another call runs.
+  agent_status: () => api().agent_status(),
+  answer_agent: (question, allow) => api().answer_agent(question, allow),
   clear_range: queued((r0, c0, r1, c1) => api().clear_range(r0, c0, r1, c1)),
   set_format: queued((r0, c0, r1, c1, spec) => api().set_format(r0, c0, r1, c1, spec)),
   set_global_format: queued((fmt) => api().set_global_format(fmt)),

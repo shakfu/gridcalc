@@ -32,6 +32,8 @@ import type {
   DataItemInfo,
   TableInfo,
   FormulaHint,
+  AgentAccess,
+  AgentStatus,
 } from './types'
 
 const MOCK_FUNCTIONS: Record<string, string[]> = {
@@ -150,6 +152,7 @@ export function installMockBridge(): void {
 
   // Mirrors `Api._touch`: any mutation dirties the workbook and says so.
   let modelText = ''
+  let agent: AgentStatus = { access: 'off', edits: 0, message: '', sheet: '', cells: [], question: null }
   let modelBackend: 'builtin' | 'pulp' | 'pyomo' | 'gmpl' | 'cpsat' | 'minizinc' = 'builtin'
   // Data items the mock `item`/`unitem` commands keep, for the items dialog.
   const dataItems = new Map<string, DataItemInfo>([
@@ -548,7 +551,18 @@ export function installMockBridge(): void {
           : null
         return { start: token ? token.index : 0, candidates, call }
       },
-      set_cell: async (r: number, c: number, text: string) => {
+      set_agent_access: async (access: AgentAccess) => {
+        agent = { ...agent, access }
+        return { ok: true }
+      },
+      agent_status: async (): Promise<AgentStatus> => ({ ...agent }),
+      answer_agent: async () => {
+        agent = { ...agent, question: null }
+        return { ok: true }
+      },
+      set_cell: async (r: number, c: number, text: string, expected?: string) => {
+        const now = cells.get(key(r, c)) ?? ''
+        if (expected !== undefined && now !== expected) return { ok: true, conflict: now }
         snap()
         if (text) cells.set(key(r, c), text)
         else cells.delete(key(r, c))

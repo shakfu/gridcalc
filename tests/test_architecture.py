@@ -50,6 +50,13 @@ CORE_MODULES = (
     "cli.py",
     # A workbook driven by named inputs and outputs: the API behind `--set`/`--get`.
     "book.py",
+    # The MCP server: the protocol, and the tools it offers.
+    "mcp.py",
+    "mcptools.py",
+    # The same tools on the workbook open in the desktop app.
+    "live.py",
+    # `--check`: results against the values Excel saved in the file.
+    "xlsxcheck.py",
     # Defined names read as model data and written back after a solve.
     "dataitems.py",
     # The PuLP subset model text calls; solved by the builtin HiGHS extension.
@@ -113,6 +120,7 @@ CORE_IMPORTS = (
     # Headless mode is the strongest statement of the layering rule: if
     # importing it pulled in curses, `gridcalc --solve` would need a terminal.
     "gridcalc.cli",
+    "gridcalc.mcp",
     "gridcalc.dates",
     "gridcalc.optspec",
     "gridcalc.report",

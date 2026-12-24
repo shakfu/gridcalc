@@ -2,6 +2,55 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`gridcalc-mcp`, a Model Context Protocol server for AI agents.** Tools read, explain, evaluate, run what-if cases, solve, goal-seek and compare an `.xlsx` with Excel's saved results; `--write` adds editing. Every result carries a hash of the file, and an edit must name the hash it is based on: if the file changed since, the edit is refused and the changed cells are listed. This over tracking what each client has read, because MCP 2026-07-28 forbids inferring state from the connection. It serves that revision and the `initialize`-based ones before it, on the standard library alone. Files outside `--root` are refused, and workbook Python needs `--trust`. `edit_model` writes a sheet's optimization model with its data items, and `run_model` runs it; `--models` allows that without trusting other workbook Python, since models run in a sandboxed process. Guide: `docs/guide/mcp.md`.
+
+  ```sh
+  claude mcp add gridcalc -- gridcalc-mcp --write
+  ```
+
+- **An agent can work on the workbook open in the desktop app.** `gridcalc-mcp --app` connects it, unsaved changes included, once **Agent access** in the toolbar is set to Read or Edit. Each agent edit is one undo step, its cells are outlined, and only the user can save. Reads and solves use a copy, so a long model does not block the grid. The app shows each new model text and asks before the agent runs it. It listens on a private socket over a localhost port, which other users and web pages could reach. macOS and Linux only. Guide: `docs/guide/mcp.md`; design: `docs/dev/live-workbook.md`.
+
+  ```sh
+  claude mcp add gridcalc-app -- gridcalc-mcp --app
+  ```
+
+- **`:opt` models can use `SUMPRODUCT`**, in the objective, constraints and helper cells: `=SUMPRODUCT($A$1:$C$1,A5:C5)<=40`. It was refused, though most Excel Solver sheets are written with it. Text in a range counts as 0, as in Excel. A product of variables is quadratic, so it is allowed in the objective only.
+
+- **`--check` compares a workbook's results with the values Excel saved in it.** It lists each formula that differs, counts those that differ only because they read one, and exits 2 if there are any. Volatile formulas are held at Excel's value over skipping everything that reads them, so a model built on `TODAY()` is still checked. A file whose saved values may be placeholders is refused, since comparing with them would report false differences. So is one gridcalc saved, since its values are gridcalc's own. `--tolerance` sets the relative difference allowed. See `docs/reference/cli.md`.
+
+  ```sh
+  gridcalc book.xlsx --check
+  ```
+
+### Fixed
+
+- **`IF`, `IFS`, `IFERROR` and `IFNA` paired arrays of different shapes by position, and `SWITCH` and `CHOOSE` failed on them.** `=IF({TRUE;FALSE},{1,2},{7,8})` gave a column of 1 and 8; it is now a 2x2 grid, broadcast as the operators do. `CHOOSE` takes an array index. The idioms that let `VLOOKUP` read a column to the left now work; they gave `#VALUE!` and `#N/A`:
+
+  ```
+  =VLOOKUP(x, CHOOSE({1,2}, B:B, A:A), 2, FALSE)
+  =VLOOKUP(x, IF({1,0}, B:B, A:A), 2, FALSE)
+  ```
+
+- **`LINEST`, `LOGEST`, `REGEXEXTRACT` and `TEXTSPLIT` returned arrays of the wrong shape or content.** `LINEST` and `LOGEST` with `const` FALSE left out the intercept column; it is now 0 for `LINEST` and 1 for `LOGEST`, with a standard error of `#N/A`. `REGEXEXTRACT` with mode 1 spilled its matches down instead of across. `TEXTSPLIT` filled short rows with an empty string; the default is now `#N/A`. A formula written for the old shape, such as `INDEX(REGEXEXTRACT(...,1),2,1)`, needs its row and column swapped.
+
+- **`LINEST`, `LOGEST`, `TREND` and `GROWTH` misread `const` and `stats`.** The text `"FALSE"` counted as TRUE, a blank cell as TRUE for `const`, and other text as TRUE. Text now converts as in other logical arguments, a blank cell is FALSE, a range is its first cell, and an omitted argument keeps its default. An array of `const` values gives `TREND` and `GROWTH` one result per value, and `LINEST` and `LOGEST` their first coefficient per value.
+
+- **A sheet model failed with an unrelated error when a data item had the name of something in PuLP.** `from pulp import *` replaced an item named `value` with PuLP's function, and reading it gave `'function' object is not subscriptable`. With `from math import *`, an item named `e` was read as 2.718 with no error. Both are now reported as model problems before a run.
+
+- **Undoing a sheet deletion or other whole-workbook change left later model edits in place.** The snapshot held every sheet's cells but not its model.
+
+- **`FORMULATEXT` of a range gave one cell.** It now gives one result per cell.
+
+- **`TEXTBEFORE` and `TEXTAFTER` misread blank and omitted arguments.** A blank cell as `if_not_found` gave `#N/A`; it is now an empty string, and any fallback is returned as text. An omitted `instance` (`TEXTAFTER(A1,"-",,1)`) gave `#VALUE!`; it is now 1.
+
+- **Excel refused an `.xlsx` saved from a workbook with a filter on its second or a later sheet.** The `<autoFilter>` element was copied with its `xr:uid` attribute, whose namespace the written sheet did not declare. A filter or table that refers to a colour or format entry (`dxfId`) had the same effect, since gridcalc writes no such entries; filtering and sorting by colour, and a table's own cell formats, are now dropped on save. Opening and saving such a file in gridcalc repairs it.
+
+- **An `.xlsx` gridcalc saved named Excel as its application and a stranger as its author.** Both came from the OpenXLSX template. The application is now `gridcalc`. The author and creation date are those of the `.xlsx` that was opened, and are left out otherwise; a JSON file does not keep them.
+
+- **Saving overwrote a change another program made to the file.** The terminal and desktop apps now ask first when the file is not the one they last loaded or saved. They compare a hash of its bytes over its modification time, which a sync tool can change without changing the contents. This includes a workbook opened under a new name whose file was created in the meantime.
+
 ## [0.16.0]
 
 ### Added

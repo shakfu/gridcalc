@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.17.0]
+
 ### Added
 
 - **`gridcalc-mcp`, a Model Context Protocol server for AI agents.** Tools read, explain, evaluate, run what-if cases, solve, goal-seek and compare an `.xlsx` with Excel's saved results; `--write` adds editing. Every result carries a hash of the file, and an edit must name the hash it is based on: if the file changed since, the edit is refused and the changed cells are listed. This over tracking what each client has read, because MCP 2026-07-28 forbids inferring state from the connection. It serves that revision and the `initialize`-based ones before it, on the standard library alone. Files outside `--root` are refused, and workbook Python needs `--trust`. `edit_model` writes a sheet's optimization model with its data items, and `run_model` runs it; `--models` allows that without trusting other workbook Python, since models run in a sandboxed process. Guide: `docs/guide/mcp.md`.

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **The documentation matches the code again.** The Python API page's example called a method that does not exist, and the function coverage page missed about 70 functions and listed limits since removed. Tests now run the Python examples and compare the function list with the evaluator.
+
+### Changed
+
+- **macOS release wheels build in one job per architecture.** One job took 37-49 minutes for all 12.
+
 ## [0.17.0]
 
 ### Added

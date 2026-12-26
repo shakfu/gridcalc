@@ -39,7 +39,7 @@ The same command works in the desktop app; both frontends format through one imp
 
 `:xlsx save` writes the format along with the serial, so a workbook edited here and reopened in Excel still shows dates. Distinct formats stay distinct — a column of days and a column of timestamps do not collapse into each other.
 
-Only date formats round-trip. Fonts, fills, borders and non-date number formats are not read or written; see [Limitations](../reference/limitations.md).
+Other number formats, fonts, fills and borders are kept too; see [Import and export](import-export.md).
 
 ## Dates in criteria
 
@@ -57,7 +57,7 @@ Accepted spellings are `2020-01-01`, `2020/01/01`, `1/1/2020` (month first, as E
 
 ## Date functions
 
-The usual set is available and works on serials: `TODAY`, `NOW`, `DATE`, `TIME`, `DATEVALUE`, `TIMEVALUE`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY`, `EDATE`, `EOMONTH`, `DATEDIF`, `DAYS`, `NETWORKDAYS`, `WORKDAY`, `YEARFRAC`. See the [function coverage audit](../function_coverage.md) for the full list.
+The usual set is available and works on serials: `TODAY`, `NOW`, `DATE`, `TIME`, `DATEVALUE`, `TIMEVALUE`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY`, `EDATE`, `EOMONTH`, `DATEDIF`, `DAYS`, `NETWORKDAYS`, `WORKDAY`, `YEARFRAC`. See [Excel function coverage](../function_coverage.md) for the full list.
 
 ```text
 =DATE(2026, 5, 5)          the serial for 2026-05-05

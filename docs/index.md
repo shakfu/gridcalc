@@ -4,7 +4,7 @@ gridcalc is a spreadsheet you can script, test and optimize. It reads and writes
 
 What sets it apart:
 
-- **Excel-compatible.** 465 Excel functions, dynamic arrays, tables and structured references, and Excel's 16384 x 1048576 grid. On 282 test workbooks, 99.6% of formula cells match the values Excel saved; read that as an upper bound for unseen files ([details](reference/cli.md)).
+- **Excel-compatible.** 481 Excel functions, dynamic arrays, tables and structured references, and Excel's 16384 x 1048576 grid. On 282 test workbooks, 99.6% of formula cells match the values Excel saved; read that as an upper bound for unseen files ([details](reference/cli.md)).
 
 - **A workbook as a function.** Set inputs and read outputs by defined name, from the CLI or the Python `Book` API. A batch writes only the inputs that change between cases, so each case costs one incremental recalculation.
 

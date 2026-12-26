@@ -63,7 +63,7 @@ Details by area:
 
 - [Goal seek](../guide/goal-seek.md) -- `:goal`
 
-- [Configuration](../guide/config.md) -- rebinding any of the keys above
+- [Keybindings](../keybindings.md) -- the keys you can change, and how
 
 ## Saving and opening
 

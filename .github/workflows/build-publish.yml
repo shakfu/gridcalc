@@ -102,7 +102,12 @@ jobs:
           retention-days: 14
 
   build-wheels-macos:
-    name: Build wheels (macOS)
+    name: Build wheels (macOS ${{ matrix.arch }})
+    # One job per architecture: together the 12 wheels took 37-49 minutes.
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -115,7 +120,7 @@ jobs:
         with:
           extras: uv
         env:
-          CIBW_ARCHS_MACOS: x86_64 arm64
+          CIBW_ARCHS_MACOS: ${{ matrix.arch }}
           # cibuildwheel's default x86_64 target (10.9) is too old: nanobind
           # needs C++17 aligned new/delete (10.13+) and OpenXLSX uses
           # std::filesystem (10.15+). 10.15 satisfies both. arm64 keeps its
@@ -125,7 +130,7 @@ jobs:
       - name: Upload wheels
         uses: actions/upload-artifact@v7
         with:
-          name: wheels-macos
+          name: wheels-macos-${{ matrix.arch }}
           path: wheelhouse/*.whl
           retention-days: 14
 
@@ -185,7 +190,8 @@ jobs:
       - name: Download macOS wheels
         uses: actions/download-artifact@v8
         with:
-          name: wheels-macos
+          pattern: wheels-macos-*
+          merge-multiple: true
           path: dist/
 
       - name: Download Windows wheels

@@ -37,6 +37,7 @@ nav:
       - Excel function coverage: function_coverage.md
       - Python API:
           - Overview: reference/api/index.md
+          - book: reference/api/book.md
           - engine: reference/api/engine.md
           - formula: reference/api/formula.md
           - opt: reference/api/opt.md

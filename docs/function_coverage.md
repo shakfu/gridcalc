@@ -1,98 +1,61 @@
 # Excel function coverage
 
-Status of EXCEL/HYBRID-mode function library against Microsoft's documented Excel function set. Implemented functions live in `src/gridcalc/libs/xlsx.py` (registered via `BUILTINS`) plus a handful of bare aggregates and trig in `src/gridcalc/engine.py` (`_make_eval_globals`).
+gridcalc has 481 Excel functions. They work in EXCEL and HYBRID mode. A missing one gives `#NAME?`; `gridcalc book.xlsx --check` lists each formula in a workbook whose result differs from Excel's ([Headless CLI](reference/cli.md#checking-against-excel)).
 
-**As of 2026-10-24: 461 names in `xlsx.BUILTINS`**, plus `LET` and `LAMBDA` in the evaluator and a few bare aggregates and trig functions in the engine globals. The earlier audit counted 410 and called the mechanical work done; a corpus run of Excel-saved test workbooks then found 48 missing functions, now added (`docs/dev/excel-corpus.md`). Out of scope by design: external I/O (`WEBSERVICE`, `RTD`, `IMAGE`), cube/OLAP.
-
-## Currently implemented
-
-Broad-enough categories. (Full registered list is the source of truth — read `xlsx.BUILTINS` if in doubt.)
+## Implemented
 
 | Category | Functions |
 |---|---|
-| Aggregates | `SUM`, `AVG`/`AVERAGE`, `AVERAGEA`, `MIN`, `MINA`, `MAX`, `MAXA`, `COUNT`, `COUNTA`, `COUNTBLANK`, `MEDIAN`, `LARGE`, `SMALL`, `SUMPRODUCT`, `PRODUCT` |
+| Aggregates | `SUM`, `AVERAGE`, `AVERAGEA`, `MIN`, `MINA`, `MAX`, `MAXA`, `COUNT`, `COUNTA`, `COUNTBLANK`, `MEDIAN`, `LARGE`, `SMALL`, `SUMPRODUCT`, `PRODUCT`, `SUBTOTAL`, `AGGREGATE` |
 | Conditional aggregates | `SUMIF`, `COUNTIF`, `AVERAGEIF`, `SUMIFS`, `COUNTIFS`, `AVERAGEIFS`, `MAXIFS`, `MINIFS` |
-| Logical | `IF`, `AND`, `OR`, `NOT`, `IFERROR`, `IFS`, `SWITCH`, `IFNA`, `XOR` |
-| Math | `ABS`, `INT`, `SQRT`, `MOD`, `POWER`, `SIGN`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `CEILING`, `CEILING.MATH`, `FLOOR`, `FLOOR.MATH`, `MROUND`, `ODD`, `EVEN`, `FACT`, `GCD`, `LCM`, `TRUNC`, `QUOTIENT`, `COMBIN`, `COMBINA`, `PERMUT`, `PERMUTATIONA`, `MULTINOMIAL`, `RADIANS`, `DEGREES`, `SUMSQ`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `ERF`, `ERFC`, `GAMMA`, `GAMMALN`, `GAMMALN.PRECISE`, `PHI`, `STANDARDIZE` |
-| Trig (engine globals) | `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `exp`, `log10`, plus non-Excel `avg`, `log2`, `ceil`, `fabs`, `fsum`, `isnan`, `isinf`. Names resolve case-insensitively and `BUILTINS` wins: `LOG`, `LN`, `PI`, `ATAN2`, `INT`, `FLOOR`, `DEGREES` and `RADIANS` have Excel semantics, so `log(100)` is 2. The bare constants `pi` and `e` resolve only in PYTHON mode; use `PI()` and `EXP(1)`. |
-| Hyperbolic | `SINH`, `COSH`, `TANH`, `ASINH`, `ACOSH`, `ATANH` |
+| Logical | `IF`, `AND`, `OR`, `NOT`, `IFERROR`, `IFS`, `SWITCH`, `IFNA`, `XOR`, `TRUE`, `FALSE` |
+| Math | `ABS`, `INT`, `SQRT`, `SQRTPI`, `MOD`, `POWER`, `EXP`, `LN`, `LOG`, `LOG10`, `PI`, `SIGN`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `CEILING`, `CEILING.MATH`, `CEILING.PRECISE`, `ISO.CEILING`, `FLOOR`, `FLOOR.MATH`, `FLOOR.PRECISE`, `MROUND`, `ODD`, `EVEN`, `FACT`, `FACTDOUBLE`, `GCD`, `LCM`, `TRUNC`, `QUOTIENT`, `COMBIN`, `COMBINA`, `PERMUT`, `PERMUTATIONA`, `MULTINOMIAL`, `SERIESSUM`, `SUMSQ`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2` |
+| Matrix | `MMULT`, `MINVERSE`, `MDETERM`, `MUNIT`, `TRANSPOSE` |
+| Trigonometric | `SIN`, `COS`, `TAN`, `COT`, `SEC`, `CSC`, `ASIN`, `ACOS`, `ATAN`, `ATAN2`, `ACOT`, `RADIANS`, `DEGREES` |
+| Hyperbolic | `SINH`, `COSH`, `TANH`, `COTH`, `SECH`, `CSCH`, `ASINH`, `ACOSH`, `ATANH`, `ACOTH` |
 | Bitwise | `BITAND`, `BITOR`, `BITXOR`, `BITLSHIFT`, `BITRSHIFT` |
 | Random (volatile) | `RAND`, `RANDBETWEEN`, `RANDARRAY` |
-| Lookup | `VLOOKUP`, `HLOOKUP`, `INDEX`, `MATCH`, `XLOOKUP`, `XMATCH`, `CHOOSE`, `LOOKUP` (vector + array) |
-| Reference | `ROW`, `COLUMN`, `ROWS`, `COLUMNS`, `ADDRESS`, `OFFSET`, `FORMULATEXT`, `AREAS`, `ISREF` |
-| Text | `CONCAT`, `CONCATENATE`, `LEFT`, `RIGHT`, `MID`, `LEN`, `TRIM`, `UPPER`, `LOWER`, `PROPER`, `SUBSTITUTE`, `REPT`, `EXACT`, `FIND`, `SEARCH`, `REPLACE`, `TEXTJOIN`, `TEXTSPLIT`, `TEXTBEFORE`, `TEXTAFTER`, `CHAR`, `CODE`, `VALUE`, `TEXT`, `CLEAN`, `NUMBERVALUE`, `FIXED`, `DOLLAR`, `T`, `UNICHAR`, `UNICODE` |
-| Date/time | `NOW`, `TODAY`, `DATE`, `TIME`, `DATEVALUE`, `TIMEVALUE`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY`, `WEEKNUM`, `ISOWEEKNUM`, `EDATE`, `EOMONTH`, `DATEDIF`, `DAYS`, `DAYS360`, `YEARFRAC`, `NETWORKDAYS`, `NETWORKDAYS.INTL`, `WORKDAY`, `WORKDAY.INTL` |
-| Information | `ISNUMBER`, `ISTEXT`, `ISBLANK`, `ISERROR`, `ISNA`, `ISERR`, `ISLOGICAL`, `ISEVEN`, `ISODD`, `ISFORMULA`, `ISREF`, `ISNONTEXT`, `NA`, `N`, `TYPE`, `ERROR.TYPE` |
-| Statistical (descriptive) | `STDEV`/`STDEV.S`/`STDEV.P`, `STDEVP`, `VAR`/`VAR.S`/`VAR.P`, `VARP`, `CORREL`, `COVAR`, `COVARIANCE.P`/`COVARIANCE.S`, `RANK`/`RANK.EQ`/`RANK.AVG`, `PERCENTILE`/`PERCENTILE.INC`/`PERCENTILE.EXC`, `QUARTILE`/`QUARTILE.INC`/`QUARTILE.EXC`, `MODE`/`MODE.SNGL`/`MODE.MULT`, `GEOMEAN`, `HARMEAN`, `AVEDEV`, `DEVSQ`, `SLOPE`, `INTERCEPT`, `RSQ`, `STEYX`, `SKEW`, `KURT`, `PERCENTRANK` |
-| Statistical (distributions) | `NORM.DIST`/`NORM.INV`, `NORM.S.DIST`/`NORM.S.INV`, `T.DIST`/`T.DIST.2T`/`T.DIST.RT`/`T.INV`/`T.INV.2T`, `F.DIST`/`F.DIST.RT`/`F.INV`/`F.INV.RT`, `CHISQ.DIST`/`CHISQ.DIST.RT`/`CHISQ.INV`/`CHISQ.INV.RT`, `GAMMA.DIST`/`GAMMA.INV`, `BETA.DIST`/`BETA.INV`, `LOGNORM.DIST`/`LOGNORM.INV`, `WEIBULL.DIST`, `BINOM.DIST`/`BINOM.INV`, `NEGBINOM.DIST`, `POISSON.DIST`, `EXPON.DIST`, `HYPGEOM.DIST`, `CONFIDENCE.NORM`/`CONFIDENCE.T`, plus pre-2010 aliases (`NORMDIST`, `NORMSDIST`, `TDIST`, `TINV`, `FDIST`, `FINV`, `CHIDIST`, `CHIINV`, `GAMMADIST`, `GAMMAINV`, `BETADIST`, `BETAINV`, `LOGNORMDIST`, `LOGINV`, `WEIBULL`, `BINOMDIST`, `CRITBINOM`, `NEGBINOMDIST`, `HYPGEOMDIST`, `POISSON`, `EXPONDIST`, `CONFIDENCE`) |
-| Statistical (tests) | `CHISQ.TEST`, `T.TEST`, `Z.TEST`, `PROB`, plus aliases `CHITEST`, `TTEST`, `ZTEST` |
-| Statistical (fringe) | `FISHER`, `FISHERINV`, `TRIMMEAN`, `PEARSON` (= `CORREL`), `SKEW.P`, `F.TEST` |
-| Forecasting (scalar) | `FORECAST`, `FORECAST.LINEAR`, `TREND` (scalar/1D new-x only) |
-| Array (spilling) | `FREQUENCY` (counts into bins), plus `TREND`/`GROWTH`/`LINEST`/`SEQUENCE`/`SORT`/`FILTER`/`UNIQUE`/... which now spill |
-| Database (D-functions) | `DSUM`, `DAVERAGE`, `DCOUNT`, `DCOUNTA`, `DGET`, `DMAX`, `DMIN`, `DPRODUCT`, `DSTDEV`, `DSTDEVP`, `DVAR`, `DVARP` |
-| Financial | `PV`, `FV`, `PMT`, `NPER`, `RATE`, `NPV`, `IRR`, `IPMT`, `PPMT`, `SLN`, `SYD`, `DB`, `DDB`, `VDB` (integer periods), `EFFECT`, `NOMINAL`, `CUMIPMT`, `CUMPRINC`, `MIRR`, `XNPV`, `XIRR`, `RRI`, `PDURATION`, `ISPMT`, `DOLLARDE`, `DOLLARFR` |
-| Financial — bonds | `PRICE`, `YIELD`, `DURATION`, `MDURATION`, `ACCRINT`, `ACCRINTM`, `DISC`, `PRICEDISC`, `YIELDDISC`, `PRICEMAT`, `YIELDMAT`, `RECEIVED`, `INTRATE`, `COUPPCD`, `COUPNCD`, `COUPNUM`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC` |
-| Financial — Treasury | `TBILLEQ`, `TBILLPRICE`, `TBILLYIELD` |
-| Engineering — number-base | `DEC2BIN`, `DEC2OCT`, `DEC2HEX`, `BIN2DEC`, `OCT2DEC`, `HEX2DEC`, `BIN2OCT`, `BIN2HEX`, `OCT2BIN`, `OCT2HEX`, `HEX2BIN`, `HEX2OCT` |
-| Engineering — comparison | `DELTA`, `GESTEP` |
-| Engineering — unit conversion | `CONVERT` (mass, distance, time, pressure, force, energy, power, magnetism, temperature, volume, area, speed, information; SI + binary prefixes) |
-| Engineering — complex | `COMPLEX`, `IMREAL`, `IMAGINARY`, `IMABS`, `IMARGUMENT`, `IMCONJUGATE`, `IMSUM`, `IMSUB`, `IMPRODUCT`, `IMDIV`, `IMPOWER`, `IMSQRT`, `IMEXP`, `IMLN`, `IMLOG10`, `IMLOG2`, `IMSIN`, `IMCOS`, `IMTAN`, `IMSINH`, `IMCOSH`, `IMSEC`, `IMCSC`, `IMCOT`, `IMSECH`, `IMCSCH` |
-| Numeral conversion | `ROMAN` (classic form), `ARABIC`, `BASE`, `DECIMAL` |
-| Lexical scope (Excel 365) | `LET`, `LAMBDA` (evaluator), `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, `MAKEARRAY` |
-| Excel 365 dynamic-array (1D-only) | `FILTER`, `SORT`, `UNIQUE`, `SEQUENCE`, `RANDARRAY`, `XLOOKUP`, `XMATCH` |
+| Lookup | `VLOOKUP`, `HLOOKUP`, `INDEX`, `MATCH`, `XLOOKUP`, `XMATCH`, `CHOOSE`, `LOOKUP` |
+| Reference | `ROW`, `COLUMN`, `ROWS`, `COLUMNS`, `ADDRESS`, `OFFSET`, `INDIRECT`, `FORMULATEXT`, `AREAS`, `SHEET`, `SHEETS`, `TRIMRANGE`, `HYPERLINK` |
+| Dynamic arrays | `FILTER`, `SORT`, `SORTBY`, `UNIQUE`, `SEQUENCE`, `HSTACK`, `VSTACK`, `CHOOSEROWS`, `CHOOSECOLS`, `TAKE`, `DROP`, `EXPAND`, `TOROW`, `TOCOL`, `WRAPROWS`, `WRAPCOLS` |
+| Lambda | `LET`, `LAMBDA`, `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, `MAKEARRAY`, `ISOMITTED` |
+| Text | `CONCAT`, `CONCATENATE`, `LEFT`, `RIGHT`, `MID`, `LEN`, `TRIM`, `UPPER`, `LOWER`, `PROPER`, `SUBSTITUTE`, `REPT`, `EXACT`, `FIND`, `SEARCH`, `REPLACE`, `TEXTJOIN`, `TEXTSPLIT`, `TEXTBEFORE`, `TEXTAFTER`, `REGEXTEST`, `REGEXEXTRACT`, `REGEXREPLACE`, `CHAR`, `CODE`, `UNICHAR`, `UNICODE`, `VALUE`, `NUMBERVALUE`, `TEXT`, `FIXED`, `DOLLAR`, `CLEAN`, `T`, `VALUETOTEXT`, `ARRAYTOTEXT`, `ENCODEURL` |
+| Date and time | `NOW`, `TODAY`, `DATE`, `TIME`, `DATEVALUE`, `TIMEVALUE`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY`, `WEEKNUM`, `ISOWEEKNUM`, `EDATE`, `EOMONTH`, `DATEDIF`, `DAYS`, `DAYS360`, `YEARFRAC`, `NETWORKDAYS`, `NETWORKDAYS.INTL`, `WORKDAY`, `WORKDAY.INTL` |
+| Information | `ISNUMBER`, `ISTEXT`, `ISBLANK`, `ISERROR`, `ISNA`, `ISERR`, `ISLOGICAL`, `ISEVEN`, `ISODD`, `ISFORMULA`, `ISREF`, `ISNONTEXT`, `NA`, `N`, `TYPE`, `ERROR.TYPE`, `CELL` |
+| Descriptive statistics | `STDEV`, `STDEV.S`, `STDEV.P`, `STDEVP`, `STDEVA`, `STDEVPA`, `VAR`, `VAR.S`, `VAR.P`, `VARP`, `VARA`, `VARPA`, `CORREL`, `PEARSON`, `COVAR`, `COVARIANCE.P`, `COVARIANCE.S`, `RANK`, `RANK.EQ`, `RANK.AVG`, `PERCENTILE`, `PERCENTILE.INC`, `PERCENTILE.EXC`, `PERCENTRANK`, `PERCENTRANK.INC`, `PERCENTRANK.EXC`, `QUARTILE`, `QUARTILE.INC`, `QUARTILE.EXC`, `MODE`, `MODE.SNGL`, `MODE.MULT`, `FREQUENCY`, `GEOMEAN`, `HARMEAN`, `TRIMMEAN`, `AVEDEV`, `DEVSQ`, `SKEW`, `SKEW.P`, `KURT`, `STANDARDIZE`, `FISHER`, `FISHERINV` |
+| Regression and forecasting | `SLOPE`, `INTERCEPT`, `RSQ`, `STEYX`, `FORECAST`, `FORECAST.LINEAR`, `TREND`, `GROWTH`, `LINEST`, `LOGEST` |
+| Distributions | `NORM.DIST`, `NORM.INV`, `NORM.S.DIST`, `NORM.S.INV`, `PHI`, `GAUSS`, `T.DIST`, `T.DIST.2T`, `T.DIST.RT`, `T.INV`, `T.INV.2T`, `F.DIST`, `F.DIST.RT`, `F.INV`, `F.INV.RT`, `CHISQ.DIST`, `CHISQ.DIST.RT`, `CHISQ.INV`, `CHISQ.INV.RT`, `GAMMA.DIST`, `GAMMA.INV`, `BETA.DIST`, `BETA.INV`, `LOGNORM.DIST`, `LOGNORM.INV`, `WEIBULL.DIST`, `BINOM.DIST`, `BINOM.DIST.RANGE`, `BINOM.INV`, `NEGBINOM.DIST`, `POISSON.DIST`, `EXPON.DIST`, `HYPGEOM.DIST`, `CONFIDENCE.NORM`, `CONFIDENCE.T`, `PROB` |
+| Distributions, older names | `NORMDIST`, `NORMINV`, `NORMSDIST`, `NORMSINV`, `TDIST`, `TINV`, `FDIST`, `FINV`, `CHIDIST`, `CHIINV`, `GAMMADIST`, `GAMMAINV`, `BETADIST`, `BETAINV`, `LOGNORMDIST`, `LOGINV`, `WEIBULL`, `BINOMDIST`, `CRITBINOM`, `NEGBINOMDIST`, `HYPGEOMDIST`, `POISSON`, `EXPONDIST`, `CONFIDENCE` |
+| Statistical tests | `CHISQ.TEST`, `F.TEST`, `T.TEST`, `Z.TEST`, `CHITEST`, `FTEST`, `TTEST`, `ZTEST` |
+| Database | `DSUM`, `DAVERAGE`, `DCOUNT`, `DCOUNTA`, `DGET`, `DMAX`, `DMIN`, `DPRODUCT`, `DSTDEV`, `DSTDEVP`, `DVAR`, `DVARP` |
+| Financial | `PV`, `FV`, `FVSCHEDULE`, `PMT`, `NPER`, `RATE`, `NPV`, `IRR`, `IPMT`, `PPMT`, `ISPMT`, `SLN`, `SYD`, `DB`, `DDB`, `VDB`, `EFFECT`, `NOMINAL`, `CUMIPMT`, `CUMPRINC`, `MIRR`, `XNPV`, `XIRR`, `RRI`, `PDURATION`, `DOLLARDE`, `DOLLARFR` |
+| Bonds and Treasury bills | `PRICE`, `YIELD`, `DURATION`, `MDURATION`, `ACCRINT`, `ACCRINTM`, `DISC`, `PRICEDISC`, `YIELDDISC`, `PRICEMAT`, `YIELDMAT`, `ODDFPRICE`, `ODDFYIELD`, `ODDLPRICE`, `ODDLYIELD`, `RECEIVED`, `INTRATE`, `COUPPCD`, `COUPNCD`, `COUPNUM`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC`, `TBILLEQ`, `TBILLPRICE`, `TBILLYIELD` |
+| Number bases | `DEC2BIN`, `DEC2OCT`, `DEC2HEX`, `BIN2DEC`, `OCT2DEC`, `HEX2DEC`, `BIN2OCT`, `BIN2HEX`, `OCT2BIN`, `OCT2HEX`, `HEX2BIN`, `HEX2OCT`, `BASE`, `DECIMAL`, `ROMAN`, `ARABIC` |
+| Engineering | `CONVERT`, `DELTA`, `GESTEP`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `GAMMA`, `GAMMALN`, `GAMMALN.PRECISE`, `BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY` |
+| Complex numbers | `COMPLEX`, `IMREAL`, `IMAGINARY`, `IMABS`, `IMARGUMENT`, `IMCONJUGATE`, `IMSUM`, `IMSUB`, `IMPRODUCT`, `IMDIV`, `IMPOWER`, `IMSQRT`, `IMEXP`, `IMLN`, `IMLOG10`, `IMLOG2`, `IMSIN`, `IMCOS`, `IMTAN`, `IMSINH`, `IMCOSH`, `IMSEC`, `IMCSC`, `IMCOT`, `IMSECH`, `IMCSCH` |
 
-Dynamic-array results now **spill** into adjacent cells (EXCEL/HYBRID mode): a multi-cell result fills a rectangle anchored at the formula cell, a bare reference reads the anchor's top-left scalar, and the whole array is reached with the `A1#` spill-range operator. A blocked rectangle yields `#SPILL!`. See the "Spill" note below.
+A result with several values spills into the cells beside it: see [Formulas](guide/formulas.md).
 
-## Gaps — by tractability
+gridcalc also accepts names Excel does not have, such as `AVG` and `LOG2`. Excel gives `#NAME?` for them.
 
-### Mechanical (low risk, hours-to-days of effort)
+## Not implemented
 
-Measure, do not assume: `scripts/excel_corpus.py` lists any function a workbook calls that gridcalc lacks.
+| Group | Functions |
+|---|---|
+| Outside data and services | `WEBSERVICE`, `FILTERXML`, `RTD`, `IMAGE`, `STOCKHISTORY`, `TRANSLATE`, `DETECTLANGUAGE`, `COPILOT`, `CALL`, `REGISTER.ID` |
+| Cubes and PivotTables | `CUBEKPIMEMBER`, `CUBEMEMBER`, `CUBEMEMBERPROPERTY`, `CUBERANKEDMEMBER`, `CUBESET`, `CUBESETCOUNT`, `CUBEVALUE`, `GETPIVOTDATA` |
+| Grouping | `GROUPBY`, `PIVOTBY`, `PERCENTOF` |
+| Forecasting | `FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT` |
+| Depreciation | `AMORDEGRC`, `AMORLINC` |
+| Byte-based and Asian text | `ASC`, `DBCS`, `JIS`, `PHONETIC`, `BAHTTEXT`, `FINDB`, `LEFTB`, `LENB`, `MIDB`, `REPLACEB`, `RIGHTB`, `SEARCHB` |
+| Other | `INFO`, `EUROCONVERT` |
 
-| Group | Missing | Notes |
-|---|---|---|
-| External | `IMAGE`, `WEBSERVICE`, `FILTERXML`, `RTD` | Out of scope for a local app. `HYPERLINK` shows its text and opens nothing. `ENCODEURL` does no I/O and is implemented. |
+The first two groups are out of scope: gridcalc works on local files and has no PivotTables.
 
-### Architectural blockers
+## Differences
 
-| Capability | Blocks | Notes |
-|---|---|---|
-| 2D-aware result type — DONE | `TRANSPOSE`, `HSTACK`/`VSTACK`, `LINEST`/`LOGEST`, multi-regressor `TREND`/`GROWTH`, `CHOOSEROWS`/`CHOOSECOLS`, `WRAPROWS`/`WRAPCOLS`, `TAKE`/`DROP`/`EXPAND`/`TOROW`/`TOCOL`, `FREQUENCY` all landed on the `Vec` `cols` machinery, and results now spill into neighbour cells. | Complete. |
-| Spilled results — DONE | Excel spill semantics for `FILTER`/`SORT`/`UNIQUE`/`SEQUENCE`/`RANDARRAY`/`FREQUENCY`/the 2D-aware functions | Landed: results spill into neighbour cells (`SPILL` cell type), `A1#` spill-range operator, `#SPILL!` on blockage, bounded-fixpoint recalc, and the TUI (cyan spill tint, scalar anchor display, status-bar provenance). |
-| Reference value type — DONE | `OFFSET`, `LOOKUP`, `AREAS`, `FORMULATEXT` | Landed: a `Reference` value (a location) flows through the evaluator and materialises (`_deref`) wherever a value is expected. `OFFSET` returns one; `ROW`/`COLUMN`/`ROWS`/`COLUMNS`/`ISREF` consume one via `Env.resolve_ref`. `INDIRECT` also returns one; its cell is volatile and reads the cells it names on demand. |
-| Closures / let-binding — DONE | `LET`, `LAMBDA`, `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, `MAKEARRAY` all shipped. `LambdaValue` closes over the `LET` scope stack; a new `Apply` node + parser postfix layer gives direct `LAMBDA(...)(...)` application. | A named `LAMBDA` recurses (formula names, see `:name`). Lambda results do not spill — consumed via `INDEX`/`SUM`. |
-| Multi-sheet model — DONE | `SHEET`, `SHEETS`, cross-sheet refs in `INDIRECT` | ~~Single-sheet today.~~ Workbooks have multiple sheets and sheet-qualified references (`Data!A1:A2`). `SHEET` and `SHEETS` shipped. |
-| Cube / OLAP | `CUBEMEMBER`, `CUBEVALUE`, etc. | Out of scope. |
+- `VDB` accepts whole periods only. A fractional start or end gives `#NUM!`.
+- `CELL` knows `"address"`, `"col"`, `"row"`, `"contents"` and `"type"`. Others give `#VALUE!`.
+- `HYPERLINK` shows its text but opens nothing.
 
-### Tricky-but-tractable
-
-- ~~**`TEXTSPLIT` with `pad_with`** — current implementation flattens 2D splits and ignores `pad_with`. Once 2D Vecs are real this becomes meaningful.~~ Done: a split with a row delimiter returns a 2D result, and short rows are padded with `pad_with`.
-
-- **`VDB` fractional periods** — current implementation returns `#NUM!` for non-integer `start`/`end`. Excel's actual algorithm prorates partial periods; documented well in MS reference but tedious.
-
-- **`XIRR` convergence on hard cases** — current Newton step caps at 100 iterations with a single guess. Excel uses bisection fallback. Adequate for typical workbooks; switch to bisection if a user reports convergence failure.
-
-- **Distribution inverses by bisection** — `F.INV`/`CHISQ.INV`/`GAMMA.INV`/`BETA.INV` use 200-step bisection on the CDF (1e-12 in p). ~10 decimal digits of accuracy in x, matching Excel's documented precision. Newton would be faster but the CDF is already an iterative approximation, so the payoff is small.
-
-- ~~**`CHISQ.TEST` on 2D contingency tables**~~ — Done: a table uses `df = (rows-1)(cols-1)`, matching Microsoft's example.
-
-- **`ACCRINT` actual/actual quasi-coupon** — accrued interest is computed as `par * rate * YEARFRAC(start, settlement, basis)`, exact for the 30/360 and actual/360-365 bases. Basis 1 now sums over quasi-coupon periods, as Microsoft documents. Anchoring them at `first_interest` is inferred; `accrint-*` in `docs/dev/excel-check.md` checks it.
-
-- **`YIELD`/`YIELDMAT` by bisection** — invert `PRICE`/`PRICEMAT` with a bracketing bisection (200 steps, 1e-10 in price). Round-trips to ~1e-8 in yield. Excel uses Newton; the payoff over an already-cheap bisection is negligible for a coupon bond.
-
-- **`PRICE` single final period** — when settlement is inside the last coupon period (`COUPNUM == 1`), the final stub discounts with simple interest, matching Excel; earlier periods use compound discounting.
-
-- **`CONVERT` unit table** — covers all thirteen Excel categories (mass, distance, time, pressure, force, energy, power, magnetism, temperature, volume, area, speed, information) with SI decimal prefixes and binary prefixes for `bit`/`byte`. Prefixes on temperature units and the most exotic cubic/area variants (`ly3`, `Nmi3`, `Pica2`, ...) are omitted; add entries to `_CONVERT_UNITS` if a workbook needs them.
-
-- ~~**`LAMBDA` recursion**~~ — Done: a name can hold a formula, so a named `LAMBDA` calls itself.
-
-- **Spill** — the anchor keeps the whole array in `arr` and its own displayed value is the top-left scalar; the extra elements materialise as `SPILL` cells (a new cell type) owned by the anchor. Reads follow Excel: `A1` is the scalar, `A1#` is the array. `#SPILL!` on a blocked or off-sheet rectangle; a blocked anchor is re-attempted on any edit, since it has no dependency on what blocks it. Recalc is a bounded fixpoint because spill shape is only known post-evaluation — a spill can create/destroy cells whose consumers were not in the current pass. Not persisted (rebuilt from the anchor on load). The TUI paints the spill block in a subtle cyan tint, shows the anchor's scalar instead of the `[n]` array badge, and names a spilled cell's origin in the status bar. Spilling is EXCEL/HYBRID only; PYTHON mode keeps arrays in one cell (and keeps the badge).
-
-## Summary
-
-| Tier | Count | Effort | Priority |
-|---|---|---|---|
-| Implemented | ~426 | done | — |
-| External I/O / cube | many | — | out of scope / by design |
-
-The mechanical batches are exhausted and **all four architectural lifts have now landed**: the 2D-aware result type unblocked the `LINEST`/`TRANSPOSE`/stacking families (and `FREQUENCY`); lexical scope brought `LET`/`LAMBDA`/`MAP`/`REDUCE`/`SCAN`/`BYROW`/`BYCOL`/`MAKEARRAY`; cell spill lets dynamic-array results write into neighbour cells with the `A1#` operator and `#SPILL!` semantics (engine and TUI); and the reference value type brought `OFFSET`/`FORMULATEXT`/`AREAS`/`LOOKUP` with a `Reference` that materialises wherever a value is expected. What remains is out of scope by design: external I/O (`WEBSERVICE`, `RTD`, hyperlinks) and cube/OLAP. `INDIRECT` is volatile: its cell recalculates every time and reads the cells it names on demand. Coverage is now the overwhelming majority of Excel's function set; drive any further additions by a concrete workbook need.
+[Limitations](reference/limitations.md) lists the gaps that are not about functions.

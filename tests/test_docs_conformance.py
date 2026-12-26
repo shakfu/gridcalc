@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import ast
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -423,3 +424,71 @@ def test_the_limitations_page_does_not_still_deny_spill() -> None:
         "limitations.md still says array results pack into their origin cell, "
         "but they spill into neighbours."
     )
+
+
+COVERAGE = DOCS / "function_coverage.md"
+# How an xlsx stores the `A1#` and `@` operators; a user never types them.
+_OPERATOR_FUNCTIONS = {"ANCHORARRAY", "SINGLE"}
+_FUNCTION_COUNT = re.compile(r"\b(\d{3,})\+? (?:Excel )?functions\b")
+
+
+def _coverage_section(heading: str) -> list[str]:
+    """The function names in the table under ``heading`` of the coverage page."""
+    section = COVERAGE.read_text(encoding="utf-8").split(f"## {heading}\n")[1].split("\n## ")[0]
+    rows = [line for line in section.splitlines() if line.startswith("|")]
+    return re.findall(r"`([A-Z][A-Z0-9.]*)`", "\n".join(rows))
+
+
+def test_the_coverage_page_lists_exactly_the_functions_that_exist() -> None:
+    from gridcalc.libs.xlsx import BUILTINS
+
+    listed = _coverage_section("Implemented")
+    library = {n for n in BUILTINS if not n.startswith("_")} - _OPERATOR_FUNCTIONS
+    assert sorted(library - set(listed)) == [], "add these to function_coverage.md"
+    assert [n for n in listed if not _resolves(n)] == [], "listed, but the evaluator lacks them"
+    assert len(listed) == len(set(listed)), "function_coverage.md lists a function twice"
+
+
+def test_functions_the_coverage_page_calls_missing_are_missing() -> None:
+    missing = _coverage_section("Not implemented")
+    assert missing
+    assert [n for n in missing if _resolves(n)] == [], "these shipped; move them to Implemented"
+
+
+def test_function_counts_in_the_manual_are_right() -> None:
+    want = len(_coverage_section("Implemented"))
+    counts = [
+        (page.name, int(n))
+        for page in [*_manual_pages(), COVERAGE]
+        for n in _FUNCTION_COUNT.findall(page.read_text(encoding="utf-8"))
+    ]
+    assert len(counts) >= 3, "the count pattern no longer matches the README and home page"
+    assert [c for c in counts if c[1] != want] == [], f"the count is {want}"
+
+
+def _python_examples() -> list[tuple[str, str]]:
+    """``(page:line, code)`` for each fenced Python block that imports gridcalc.
+
+    The other blocks are workbook code or model text, which run only in a workbook.
+    """
+    out = []
+    for page in [*_manual_pages(), *sorted((DOCS / "reference" / "api").glob("*.md"))]:
+        text = page.read_text(encoding="utf-8")
+        for m in re.finditer(r"^```python\n(.*?)^```", text, re.S | re.M):
+            if "from gridcalc" in m[1]:
+                line = text.count("\n", 0, m.start()) + 1
+                out.append((f"{page.relative_to(REPO_ROOT).as_posix()}:{line}", m[1]))
+    return out
+
+
+def test_the_manual_has_python_examples() -> None:
+    assert len(_python_examples()) >= 5
+
+
+@pytest.mark.parametrize(
+    "code", [pytest.param(code, id=where) for where, code in _python_examples()]
+)
+def test_python_examples_run(code: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    shutil.copytree(REPO_ROOT / "examples", tmp_path / "examples")
+    monkeypatch.chdir(tmp_path)
+    exec(compile(code, "example", "exec"), {"__name__": "example"})

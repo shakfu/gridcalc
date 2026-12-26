@@ -11,7 +11,7 @@ Or with [uv](https://docs.astral.sh/uv/): `uv tool install 'gridcalc[extras]'`.
 
 ## The core install
 
-The **core** install has **zero third-party runtime dependencies on Linux and macOS**. The full 300+ Excel function library -- statistical distributions, financial functions, `LINEST`/`TREND` regression, and the rest -- works on the standard library alone.
+The **core** install has **zero third-party runtime dependencies on Linux and macOS**. The full Excel function library -- statistical distributions, financial functions, `LINEST`/`TREND` regression, and the rest -- works on the standard library alone.
 
 Two exceptions, neither of them optional features:
 

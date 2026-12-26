@@ -1,6 +1,6 @@
 # Cross-tab models
 
-Status (2026-11-24): implemented in both frontends: data items, the PuLP subset, a background runner with cancel, a model editor (TUI `$EDITOR`, desktop CodeMirror), the "Show Model" overlay, and checks on save. Not built: xlsx storage, sparse `A`, automatic binding, solver tiers 1-4.
+Status (2026-11-24): implemented in both frontends: data items, the PuLP subset, a background runner with cancel, a model editor (TUI `$EDITOR`, desktop CodeMirror), the "Show Model" overlay, checks on save, and xlsx storage. The solver tiers built are described below. Not built: sparse `A`, automatic binding.
 
 Goal: a SolverStudio-style model. Model text reads named cross-tab ranges, solves, and writes the solution back to the sheet. Builtin HiGHS first; other solvers through the same runner.
 
@@ -34,7 +34,7 @@ JSON:
 
 `models` already holds `:opt` definitions, so model text will need another key.
 
-xlsx storage (custom XML part) is deferred.
+In xlsx they are kept in a custom XML part (see "xlsx" below).
 
 ## Validation
 
@@ -127,7 +127,7 @@ Each language is a record: command, data writer, result reader. Plugins are neve
 4. `:model` / `:solve` in the TUI; a model pane in the web frontend.
 5. Fixture: the PuLP beer distribution example. Solve, assert objective, save, reload, solve.
 
-Later: "Show Model" range overlay, xlsx storage, sparse `A`, automatic binding, tier 1.
+Later: sparse `A`, automatic binding.
 
 ## Background runs
 

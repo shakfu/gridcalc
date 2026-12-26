@@ -14,7 +14,7 @@ gridcalc owns its engine:
 
 - `formula/`: 2k lines of lexer, parser, evaluator.
 
-- `libs/xlsx.py`: 6.8k lines, ~426 Excel names (`docs/function_coverage.md`).
+- `libs/xlsx.py`: 6.8k lines, ~426 Excel names.
 
 - C++ only for xlsx I/O (`_core.cpp`, OpenXLSX) and HiGHS (`_opt.cpp`).
 

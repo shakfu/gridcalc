@@ -75,7 +75,8 @@ From Python, `gridcalc.book.Book` does the same:
 ```python
 from gridcalc.book import Book
 
-book = Book.open("loan.xlsx")
+cases = [{"Rate": 0.03}, {"Rate": 0.06, "Years": 20}]
+book = Book.open("examples/example_loan.xlsx")
 book.run({"Rate": 0.04}, ["Payment"])   # inputs are restored afterwards
 book.run_many(cases, ["Payment"])       # a batch, one recalculation per case
 book.run_many(cases, ["Payment"], workers=4)  # the same, in 4 processes

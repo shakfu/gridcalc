@@ -32,7 +32,7 @@ Press `:` for the command line. The basics:
 | `/text` | search (`n`/`N` to cycle matches) |
 | `>` | go to a named cell (e.g. `> AA10`) |
 
-The full set is in the [command reference](reference/commands.md), and every key is rebindable -- see [Configuration](guide/config.md).
+The full set is in the [command reference](reference/commands.md). Movement, sheet and prompt keys can be changed: see [Keybindings](keybindings.md).
 
 ## Where to go next
 

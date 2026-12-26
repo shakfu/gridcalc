@@ -26,7 +26,7 @@ Known gaps, each of them deliberate rather than pending:
 
 - **xlsx styling is not complete.** Fonts, solid fills, borders, alignment, number formats, merged cells, row and column sizes are read and written ([Import and export](../guide/import-export.md)). Pattern and gradient fills, diagonal borders and font effects such as superscript are not. Saving over an xlsx that has any of them lists what will be lost and asks first. Styles can be loaded but not yet set from either view, except bold, italic, underline and number formats.
 
-The [Excel function coverage audit](../function_coverage.md) tracks the function library itself against Microsoft's documented set, including which absences are architectural and which are merely unimplemented.
+[Excel function coverage](../function_coverage.md) lists every function gridcalc has, and those it lacks.
 
 For what the desktop frontend does not do yet -- a separate question from engine limitations -- see [Desktop app](../desktop.md).
 

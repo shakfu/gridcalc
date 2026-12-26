@@ -1,6 +1,6 @@
 # Maturing the web frontend: spike -> product
 
-Status: analysis / proposal. The web frontend (`gridcalc.web`) is an experimental spike (`docs/dev/gui.md`); this doc lays out what "product" would actually require, the decisions that gate it, and a phased path. It is a plan to argue with, not a committed roadmap.
+Status: P0 and P1 are built, P2 mostly, P3 not started; "What has since landed" below has the detail. The rest is the original plan, written when the web frontend (`gridcalc.web`) was an experimental spike (`docs/dev/gui.md`). It lays out what "product" would actually require, the decisions that gate it, and a phased path. It is a plan to argue with, not a committed roadmap.
 
 ## What has since landed
 

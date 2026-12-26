@@ -56,9 +56,9 @@ In `EXCEL` and `HYBRID`, values convert as they do in Excel:
 
 Some names differ by mode. In `EXCEL` and `HYBRID`, `LOG(100)` is 2, `LN` is the natural log, pi is `PI()`, and `INT(-2.5)` is -3. In `PYTHON`, `log` is the natural log, `pi` is a constant, and `INT(-2.5)` is -2.
 
-**Excel-compatible library** (auto-loaded in `EXCEL` and `HYBRID`): `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `ROUND`, `AVERAGE`, `MEDIAN`, `SUMIF`, `COUNTIF`, `AVERAGEIF`, `LET`, `VLOOKUP`, `HLOOKUP`, `XLOOKUP`, `XMATCH`, `INDEX`, `MATCH`, `FILTER`, `SORT`, `UNIQUE`, `SEQUENCE`, `CONCATENATE`, `LEFT`, `RIGHT`, `MID`, `LEN`, `TRIM`, `UPPER`, `LOWER`, `SUBSTITUTE`, and 280 others. Dynamic-array functions return whole rows and columns and compose: `=INDEX(SORT(A1:B9), 1, 2)`.
+**Excel-compatible library** (auto-loaded in `EXCEL` and `HYBRID`): `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `ROUND`, `AVERAGE`, `MEDIAN`, `SUMIF`, `COUNTIF`, `AVERAGEIF`, `LET`, `VLOOKUP`, `HLOOKUP`, `XLOOKUP`, `XMATCH`, `INDEX`, `MATCH`, `FILTER`, `SORT`, `UNIQUE`, `SEQUENCE`, `CONCATENATE`, `LEFT`, `RIGHT`, `MID`, `LEN`, `TRIM`, `UPPER`, `LOWER`, `SUBSTITUTE`, and many more. Dynamic-array functions return whole rows and columns and compose: `=INDEX(SORT(A1:B9), 1, 2)`.
 
-The [function coverage audit](../function_coverage.md) tracks the library against Microsoft's documented function set, including what is deliberately absent.
+[Excel function coverage](../function_coverage.md) lists every function, and those that are missing.
 
 **PYTHON-only extras**: the `math` module (`sin`, `log`, `pi`, `e`, and the rest), Python builtins (`sum`, `min`, `max`, `abs`, `len`), list comprehensions, and -- when the relevant extras are installed -- `np.array(...)`, `np.linalg`, matrix multiply (`@`), and `pd.DataFrame(...)`.
 

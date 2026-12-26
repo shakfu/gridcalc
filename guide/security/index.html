@@ -10,31 +10,31 @@
       
       
       
-        <link rel="canonical" href="https://shakfu.github.io/gridcalc/development/">
+        <link rel="canonical" href="https://shakfu.github.io/gridcalc/guide/security/">
       
       
-        <link rel="prev" href="../gui/">
+        <link rel="prev" href="../mcp/">
       
       
-        <link rel="next" href="../changelog/">
+        <link rel="next" href="../config/">
       
       
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../../assets/images/favicon.png">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Development - gridcalc</title>
+        <title>Security - gridcalc</title>
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
       
       
 
@@ -53,9 +53,9 @@
       
     
     
-      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -80,7 +80,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#development" class="md-skip">
+        <a href="#security" class="md-skip">
           Skip to content
         </a>
       
@@ -96,7 +96,7 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="gridcalc" class="md-header__button md-logo" aria-label="gridcalc" data-md-component="logo">
+    <a href="../.." title="gridcalc" class="md-header__button md-logo" aria-label="gridcalc" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -116,7 +116,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Development
+              Security
             
           </span>
         </div>
@@ -234,7 +234,7 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="gridcalc" class="md-nav__button md-logo" aria-label="gridcalc" data-md-component="logo">
+    <a href="../.." title="gridcalc" class="md-nav__button md-logo" aria-label="gridcalc" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -264,7 +264,7 @@
   
   
     <li class="md-nav__item">
-      <a href=".." class="md-nav__link">
+      <a href="../.." class="md-nav__link">
         
   
   
@@ -291,7 +291,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../install/" class="md-nav__link">
+      <a href="../../install/" class="md-nav__link">
         
   
   
@@ -318,7 +318,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../tour/" class="md-nav__link">
+      <a href="../../tour/" class="md-nav__link">
         
   
   
@@ -345,7 +345,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../desktop/" class="md-nav__link">
+      <a href="../../desktop/" class="md-nav__link">
         
   
   
@@ -369,8 +369,10 @@
       
   
   
+    
   
   
+  
     
     
     
@@ -381,11 +383,11 @@
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
         
           
           <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
@@ -406,7 +408,7 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
           <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
@@ -424,7 +426,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/modes/" class="md-nav__link">
+      <a href="../modes/" class="md-nav__link">
         
   
   
@@ -452,7 +454,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/formulas/" class="md-nav__link">
+      <a href="../formulas/" class="md-nav__link">
         
   
   
@@ -480,7 +482,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/sheets/" class="md-nav__link">
+      <a href="../sheets/" class="md-nav__link">
         
   
   
@@ -508,7 +510,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/optimization/" class="md-nav__link">
+      <a href="../optimization/" class="md-nav__link">
         
   
   
@@ -536,7 +538,35 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/goal-seek/" class="md-nav__link">
+      <a href="../models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cross-tab models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../goal-seek/" class="md-nav__link">
         
   
   
@@ -564,7 +594,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/formatting/" class="md-nav__link">
+      <a href="../formatting/" class="md-nav__link">
         
   
   
@@ -592,7 +622,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/dates/" class="md-nav__link">
+      <a href="../dates/" class="md-nav__link">
         
   
   
@@ -620,7 +650,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/import-export/" class="md-nav__link">
+      <a href="../import-export/" class="md-nav__link">
         
   
   
@@ -648,7 +678,204 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/config/" class="md-nav__link">
+      <a href="../ask/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ask an agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AI agents (MCP)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-counts-as-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What counts as code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-you-open-a-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When you open a file
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-limits-approved-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What limits approved code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-does-not-stop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it does not stop
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ai-agents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AI agents
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../config/" class="md-nav__link">
         
   
   
@@ -735,7 +962,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/commands/" class="md-nav__link">
+      <a href="../../reference/commands/" class="md-nav__link">
         
   
   
@@ -763,7 +990,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/cli/" class="md-nav__link">
+      <a href="../../reference/cli/" class="md-nav__link">
         
   
   
@@ -791,7 +1018,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/file-format/" class="md-nav__link">
+      <a href="../../reference/file-format/" class="md-nav__link">
         
   
   
@@ -819,7 +1046,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/limitations/" class="md-nav__link">
+      <a href="../../reference/limitations/" class="md-nav__link">
         
   
   
@@ -847,7 +1074,35 @@
   
   
     <li class="md-nav__item">
-      <a href="../function_coverage/" class="md-nav__link">
+      <a href="../../keybindings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Keybindings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../function_coverage/" class="md-nav__link">
         
   
   
@@ -885,10 +1140,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
-          <label class="md-nav__link" for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
             
   
   
@@ -906,8 +1161,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -924,7 +1179,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/api/" class="md-nav__link">
+      <a href="../../reference/api/" class="md-nav__link">
         
   
   
@@ -952,7 +1207,35 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/api/engine/" class="md-nav__link">
+      <a href="../../reference/api/book/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    book
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/engine/" class="md-nav__link">
         
   
   
@@ -980,7 +1263,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/api/formula/" class="md-nav__link">
+      <a href="../../reference/api/formula/" class="md-nav__link">
         
   
   
@@ -1008,7 +1291,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/api/opt/" class="md-nav__link">
+      <a href="../../reference/api/opt/" class="md-nav__link">
         
   
   
@@ -1036,7 +1319,35 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/api/goalseek/" class="md-nav__link">
+      <a href="../../reference/api/models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/goalseek/" class="md-nav__link">
         
   
   
@@ -1064,7 +1375,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/api/config/" class="md-nav__link">
+      <a href="../../reference/api/config/" class="md-nav__link">
         
   
   
@@ -1092,7 +1403,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/api/sandbox/" class="md-nav__link">
+      <a href="../../reference/api/sandbox/" class="md-nav__link">
         
   
   
@@ -1134,353 +1445,8 @@
   
   
   
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
-        
-          
-          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Design notes
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_7">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Design notes
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
     <li class="md-nav__item">
-      <a href="../topological/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Topological recalc
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../2d-vec-design/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    2D Vec
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../security-plan/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security plan
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../keybindings/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Keybindings
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../web/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Web frontend
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../gui/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    GUI direction
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-    
-  
-  
-  
-    <li class="md-nav__item md-nav__item--active">
-      
-      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
-      
-      
-        
-      
-      
-        <label class="md-nav__link md-nav__link--active" for="__toc">
-          
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Development
-  
-
-    
-  </span>
-  
-  
-
-          <span class="md-nav__icon md-icon"></span>
-        </label>
-      
-      <a href="./" class="md-nav__link md-nav__link--active">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Development
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-      
-        
-
-<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#desktop-frontend" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Desktop frontend
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#documentation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Documentation
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#packaging" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Packaging
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Tests
-      
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
-</nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../changelog/" class="md-nav__link">
+      <a href="../../changelog/" class="md-nav__link">
         
   
   
@@ -1527,10 +1493,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#desktop-frontend" class="md-nav__link">
+  <a href="#what-counts-as-code" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Desktop frontend
+        What counts as code
       
     </span>
   </a>
@@ -1538,10 +1504,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#documentation" class="md-nav__link">
+  <a href="#when-you-open-a-file" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Documentation
+        When you open a file
       
     </span>
   </a>
@@ -1549,10 +1515,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#packaging" class="md-nav__link">
+  <a href="#what-limits-approved-code" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Packaging
+        What limits approved code
       
     </span>
   </a>
@@ -1560,10 +1526,32 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#tests" class="md-nav__link">
+  <a href="#what-it-does-not-stop" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Tests
+        What it does not stop
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ai-agents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AI agents
       
     </span>
   </a>
@@ -1587,7 +1575,7 @@
 
 
   
-    <a href="https://github.com/shakfu/gridcalc/edit/main/docs/development.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+    <a href="https://github.com/shakfu/gridcalc/edit/main/docs/guide/security.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
       
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
     </a>
@@ -1595,48 +1583,67 @@
   
 
 
-<h1 id="development">Development<a class="headerlink" href="#development" title="Permanent link">&para;</a></h1>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>make<span class="w"> </span>build<span class="w">      </span><span class="c1"># rebuild the C++ extensions (_core, _opt)</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>make<span class="w"> </span><span class="nb">test</span><span class="w">       </span><span class="c1"># unit tests</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>make<span class="w"> </span>test-tty<span class="w">   </span><span class="c1"># PTY-driven curses integration tests (slow, requires xterm-256color)</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>make<span class="w"> </span>lint<span class="w">       </span><span class="c1"># ruff check</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>make<span class="w"> </span>typecheck<span class="w">  </span><span class="c1"># mypy</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>make<span class="w"> </span>qa<span class="w">         </span><span class="c1"># lint + typecheck + test + format (Python and TypeScript)</span>
-</code></pre></div>
-<p><code>make build</code> runs <code>uv sync</code>, which removes packages outside the core dependencies and the <code>dev</code> group. That drops the <code>web</code> extra (pywebview) and the <code>docs</code> group from <code>.venv</code>. Restore both with <code>uv sync --extra web --group docs</code>.</p>
-<h2 id="desktop-frontend">Desktop frontend<a class="headerlink" href="#desktop-frontend" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>make<span class="w"> </span>web-build<span class="w">  </span><span class="c1"># compile the desktop app&#39;s React client into web/static/</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>make<span class="w"> </span>web-run<span class="w">    </span><span class="c1"># launch the desktop app (needs web-build first)</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>make<span class="w"> </span>web-dev<span class="w">    </span><span class="c1"># Vite dev server with HMR, against a mock bridge</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>make<span class="w"> </span>web-jstest<span class="w"> </span><span class="c1"># vitest suite for the client</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>make<span class="w"> </span>test-web<span class="w">   </span><span class="c1"># Playwright tests driving the built bundle in headless Chromium</span>
-</code></pre></div>
-<h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>make<span class="w"> </span>docs<span class="w">        </span><span class="c1"># build the site into site/ (strict: broken links fail)</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>make<span class="w"> </span>docs-serve<span class="w">  </span><span class="c1"># live-reloading preview on http://127.0.0.1:8000</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>make<span class="w"> </span>docs-deploy<span class="w"> </span><span class="c1"># publish to the gh-pages branch via mkdocs gh-deploy</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>make<span class="w"> </span>docs-clean<span class="w">  </span><span class="c1"># remove the built site</span>
-</code></pre></div>
-<p>The site is <a href="https://www.mkdocs.org/">MkDocs</a> with the Material theme, configured in <code>mkdocs.yml</code>, and its dependencies live in the <code>docs</code> dependency group rather than in <code>dev</code> -- <code>uv run --group docs</code> pulls them only when the site is built. The API reference is generated by <a href="https://mkdocstrings.github.io/">mkdocstrings</a>, which reads the sources statically, so building the docs does not require the compiled extensions.</p>
-<p><code>make docs-deploy</code> commits to and pushes the <code>gh-pages</code> branch. It is a deliberate manual step; nothing in CI publishes the site.</p>
-<h2 id="packaging">Packaging<a class="headerlink" href="#packaging" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>make<span class="w"> </span>wheel<span class="w">       </span><span class="c1"># cpXX-cpXX wheel for current Python</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>make<span class="w"> </span>wheel-abi3<span class="w">  </span><span class="c1"># single cp312-abi3 wheel (Python&gt;=3.12)</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>make<span class="w"> </span>sdist<span class="w">       </span><span class="c1"># source distribution</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>make<span class="w"> </span>publish<span class="w">     </span><span class="c1"># upload to PyPI (after make check)</span>
-</code></pre></div>
-<p>The abi3 build is gated on <code>GRIDCALC_STABLE_ABI=ON</code> (CMake) plus <code>wheel.py-api=cp312</code> (scikit-build-core). Per-version wheels and the abi3 wheel have separate CI workflows under <code>.github/workflows/</code>.</p>
-<h2 id="tests">Tests<a class="headerlink" href="#tests" title="Permanent link">&para;</a></h2>
-<p>Tests are pytest, in <code>tests/</code>, roughly mirroring the source layout, and run with <code>GRIDCALC_SANDBOX=1</code> so sandbox validation is always active. <code>tests/integration/test_tui_pty.py</code> drives the real curses app over a pty.</p>
-<p>Some suites cross modules rather than mirror one:</p>
+<h1 id="security">Security<a class="headerlink" href="#security" title="Permanent link">&para;</a></h1>
+<p>A workbook can carry code. This page says what gridcalc runs, when it asks you, and what it cannot stop.</p>
+<h2 id="what-counts-as-code">What counts as code<a class="headerlink" href="#what-counts-as-code" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>In the workbook</th>
+<th>Runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EXCEL and HYBRID formulas</td>
+<td>Always. gridcalc's own evaluator runs them, not Python.</td>
+</tr>
+<tr>
+<td>PYTHON-mode formulas</td>
+<td>Once you approve the file</td>
+</tr>
+<tr>
+<td>The code block (<code>:e</code>), and modules the file requires</td>
+<td>Once you approve the file</td>
+</tr>
+<tr>
+<td>A sheet's <a href="../models/">solver model</a></td>
+<td>Once you approve the file, when you solve</td>
+</tr>
+</tbody>
+</table>
+<p>A JSON file without a <code>mode</code> opens in PYTHON mode, so it asks if it has formulas.</p>
+<h2 id="when-you-open-a-file">When you open a file<a class="headerlink" href="#when-you-open-a-file" title="Permanent link">&para;</a></h2>
+<p>If a file carries code, gridcalc asks before any of it runs. The prompt lists the modules and lets you read the code.</p>
 <ul>
-<li><code>test_builtins_smoke.py</code> calls every <code>BUILTINS</code> function from EXCEL-mode formula text.</li>
-<li><code>test_excel_functions.py</code> checks Excel function results through <code>Grid</code> in EXCEL mode.</li>
-<li><code>test_dep_graph.py</code> compares the dependency graph with a fresh rebuild after each mutating operation, its undo and its redo.</li>
-<li><code>test_io_roundtrip.py</code> checks that values survive save and reload through JSON, CSV, xlsx and pandas.</li>
-<li><code>test_save_atomic.py</code> checks that a save failing part-way leaves the old file intact.</li>
+<li><strong>Approve</strong> (<strong>Run code</strong> in the desktop app) runs the code.</li>
+<li><strong>Formulas only</strong> opens the file without its code. PYTHON-mode formulas show <code>#N/A</code>.</li>
+<li><strong>Cancel</strong> does not open the file. The desktop app started with a file name keeps it open without its code.</li>
 </ul>
-<p>The web frontend's automated layers run against substitutes -- vitest in happy-dom, and a Chromium suite against a mocked bridge -- so <code>scripts/drive_web.py</code> (<code>make web-drive</code>) exists to drive the shipped bundle against the shipped engine in the real webview, with screenshots. It needs a display and is excluded from <code>make qa</code>.</p>
+<p>From the <a href="../../reference/cli/">command line</a> nothing asks: code runs only with <code>--trust</code>, and a solver model only with <code>--trust</code> or <code>--model</code>.</p>
+<p><strong>Approve only files whose source you trust.</strong> Approval is the real protection. The checks below reduce what bad code can do, but they do not contain it.</p>
+<h2 id="what-limits-approved-code">What limits approved code<a class="headerlink" href="#what-limits-approved-code" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Formulas and the code block</strong> are checked before they run. Known ways to reach files, processes and Python's internals are refused. <code>numpy</code> and the standard modules on the safe list offer reviewed functions only.</li>
+<li><strong>Other modules</strong>, such as <code>pandas</code> and <code>matplotlib</code>, are not limited. The prompt marks them. Approving one lets the file do anything you can.</li>
+<li><strong>Solver models</strong> run in a separate process with no network, no file writes outside a private temporary folder, and limits on time and memory. The limits <a href="../models/#safety">differ by system</a>: macOS has the most and Windows the fewest.</li>
+</ul>
+<h2 id="what-it-does-not-stop">What it does not stop<a class="headerlink" href="#what-it-does-not-stop" title="Permanent link">&para;</a></h2>
+<ul>
+<li>The code block and PYTHON-mode formulas have no time or memory limit. They can hang gridcalc or use up memory.</li>
+<li>A new way around the checks. They look for known patterns.</li>
+</ul>
+<p>An EXCEL or HYBRID recalculation stops after 30 s, but one very large array can still use a lot of memory.</p>
+<h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
+<p>The environment variable <code>GRIDCALC_SANDBOX=0</code> turns off the checks <strong>and the question</strong>: code in any file then runs when you open it. In the terminal and on the command line, <code>sandbox = false</code> in your config does the same. The desktop app ignores that setting.</p>
+<p>Security settings are read from your user config only. A <code>gridcalc.toml</code> that comes with a downloaded folder cannot change them (<a href="../config/#sandboxing">Configuration</a>).</p>
+<h2 id="ai-agents">AI agents<a class="headerlink" href="#ai-agents" title="Permanent link">&para;</a></h2>
+<p>Text in a workbook can try to direct an agent that reads it.</p>
+<ul>
+<li>The <a href="../ask/">agent panel</a>'s built-in agent has gridcalc's tools only. It cannot read other files or run commands.</li>
+<li>An agent you already have, run over ACP, keeps its own tools, such as a shell. gridcalc cannot limit them.</li>
+<li><code>gridcalc-mcp</code> stays inside its <code>--root</code> folder, and edits only with <code>--write</code> (<a href="../mcp/#what-the-agent-may-do">AI agents (MCP)</a>).</li>
+</ul>
 
 
 
@@ -1723,10 +1730,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "content.code.copy", "navigation.instant", "navigation.sections", "navigation.top", "navigation.tracking", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.action.edit", "content.code.copy", "navigation.instant", "navigation.sections", "navigation.top", "navigation.tracking", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
       
     
   </body>

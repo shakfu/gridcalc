@@ -373,7 +373,7 @@ def test_output_streams_while_the_model_runs(beer: Grid) -> None:
     t = threading.Thread(target=job.run)
     t.start()
     deadline = time.monotonic() + 10
-    while "first" not in job.output() and time.monotonic() < deadline:
+    while "first\n" not in job.output() and time.monotonic() < deadline:
         time.sleep(0.05)
     assert job.output() == "first\n"  # seen before the model ends
     assert job.output(3) == "st\n"

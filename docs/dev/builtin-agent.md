@@ -16,7 +16,7 @@ Goal: a user without a coding agent can ask for a sheet or a model in the app.
 
 The loop follows myra's, with these differences:
 
-- **Stop** shuts the socket down from another thread, so it does not wait for the server. Against OpenRouter it took 3 ms or less.
+- **Stop** shuts the socket down from another thread, so it does not wait for the server. Against OpenRouter it took 3 ms or less. On Windows a shutdown does not wake the reader, so the socket is closed as well. Only there: on macOS a close right after the shutdown can lose the wake-up.
 - **A failed or stopped turn keeps its finished tool calls** in the history. The workbook keeps their edits, so the agent must remember them.
 - **Several edits in one reply** may name the same revision. Each is moved to the revision the previous one made. An edit by the user in between is still refused.
 - **Dropped tool output** is left out of requests only; the history keeps it.

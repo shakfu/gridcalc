@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import socket
+import sys
 import threading
 from collections import Counter
 from collections.abc import Callable
@@ -260,6 +261,9 @@ class Agent:
         if (sock := self._sock) is not None:
             with contextlib.suppress(OSError):
                 socket.socket.shutdown(sock, socket.SHUT_RDWR)  # unblocks the reader
+            if sys.platform == "win32":  # only a close does there; elsewhere it can hang
+                with contextlib.suppress(OSError):
+                    socket.close(sock.detach())
 
     def close(self, wait: bool = False) -> None:
         """End the conversation. There is nothing to ``wait`` for."""

@@ -12,8 +12,10 @@ import os
 
 from .. import commands as shared
 from .. import formulahelp
+from ..config import AGENT_PROVIDERS
 from ..display import fmt_float
 from ..engine import Grid
+from . import _state
 from .commands import _ARG_ALIASES, _FORMAT_OPTIONS, VIEW_BY_NAME, VIEW_COMMANDS
 
 # Help lists groups in this order; a group not named here follows them.
@@ -76,6 +78,17 @@ def _path_candidates(token: str) -> list[str]:
     return out
 
 
+def _models(provider: str) -> list[str]:
+    """The provider's models, from its server the first time. Raises ValueError."""
+    from ..agent import AgentError
+    from ..ask import models
+
+    try:
+        return models(_state._cfg, provider)
+    except AgentError as exc:
+        raise ValueError(f"cannot list models: {exc}") from exc
+
+
 def _arg_candidates(cmd: str, prior: list[str], token: str, g: Grid) -> list[str]:
     """Candidates for argument ``len(prior)`` of ``cmd``, before prefix filtering."""
     i = len(prior)
@@ -99,6 +112,10 @@ def _arg_candidates(cmd: str, prior: list[str], token: str, g: Grid) -> list[str
         if i == 0:
             return _OPT_SUBCOMMANDS
         return sorted(g.models) if i == 1 and sub in ("run", "sens", "undef") else []
+    if cmd == "provider":
+        if i == 0:
+            return list(AGENT_PROVIDERS)
+        return ["default", *_models(sub)] if i == 1 and sub in AGENT_PROVIDERS else []
     if cmd == "help":
         return command_names() if i == 0 else []
     found = shared.lookup(cmd)
@@ -112,7 +129,8 @@ def complete(buf: str, g: Grid) -> tuple[str, list[str]]:
 
     Returns the new buffer and the candidates. A unique candidate is filled in
     with a trailing space, or none after a directory. Several candidates fill
-    in their common prefix.
+    in their common prefix. Raises ValueError, with the reason, if the
+    candidates cannot be had.
     """
     before, sep, token = buf.rpartition(" ")
     words = before.split()

@@ -3,7 +3,7 @@
 Both frontends used to implement each command twice: the TUI as a branch of
 `cmdexec`'s name dispatch, the web view as an `Api` method plus a palette
 entry, with nothing tying the two together. Behaviour was duplicated, the
-parity table in `docs/web.md` was kept by hand, and a command added to one
+parity table in `docs/dev/web.md` was kept by hand, and a command added to one
 frontend was invisible to the other.
 
 This module holds the operation itself: a name, its aliases, the arguments it
@@ -34,6 +34,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from .display import cell_right_aligned, cell_text
 from .engine import (
     EMPTY,
     FORMULA,
@@ -292,6 +293,40 @@ def _format(ctx: Context) -> Result:
     if not apply_format(ctx.grid, ctx.undo, c1, r1, c2, r2, spec):
         return fail(f"unusable format: {spec}")
     return ok(changed=True)
+
+
+MIN_FIT_CHARS, MAX_COL_CHARS = 8, 60
+COL_CHAR_PX, COL_PAD_PX = 8, 12  # a digit in the desktop app's font, and a cell's padding
+
+
+def _colwidth(ctx: Context) -> Result:
+    """Set or fit `Sheet.widths`, which the terminal does not use."""
+    g = ctx.grid
+    spec = ctx.arg(0)
+    if spec and not (spec.isascii() and spec.isdigit() and 1 <= int(spec) <= MAX_COL_CHARS):
+        return fail(f"give a width of 1 to {MAX_COL_CHARS} characters, or none to fit the contents")
+    if ctx.selection is None:  # every column in use
+        c1, c2 = 0, max((c for (c, _), cl in g._cells.items() if cl.type != EMPTY), default=-1)
+    else:
+        c1, _, c2, _ = ctx.rect()
+    if spec:
+        chars = dict.fromkeys(range(c1, c2 + 1), int(spec))
+    else:
+        chars = {}
+        for (c, r), cl in g._cells.items():
+            text = cell_text(cl, g.fmt) if c1 <= c <= c2 else ""
+            beside = g.cell(c + 1, r) if c + 1 < NCOL else None
+            # Text runs on over an empty cell to its right, so a title needs no width.
+            if text and (cell_right_aligned(cl) and cl.sval is None or cell_text(beside, g.fmt)):
+                need = len(text) + (len(text) // 8 + 1 if cl.bold else 0)
+                chars[c] = min(MAX_COL_CHARS, max(chars.get(c, MIN_FIT_CHARS), need))
+    if not chars:
+        return ok("nothing to fit")
+    ctx.undo.save_grid(g)
+    for c, n in chars.items():
+        g._active.widths[c] = n * COL_CHAR_PX + COL_PAD_PX
+    n = len(chars)
+    return ok(f"{n} column{'s' if n > 1 else ''} set, for the desktop app and xlsx", changed=True)
 
 
 def _gformat(ctx: Context) -> Result:
@@ -756,6 +791,13 @@ COMMANDS: tuple[Command, ...] = (
             ),
         ),
         run=_format,
+    ),
+    Command(
+        name="colwidth",
+        title="Column width",
+        group="Format",
+        args=(Arg("characters", "width; left out, fits the contents", required=False, kind="int"),),
+        run=_colwidth,
     ),
     Command(
         name="gformat",

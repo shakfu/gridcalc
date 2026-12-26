@@ -1,6 +1,6 @@
 """Experimental web frontend -- an editable grid in a desktop webview.
 
-The chosen GUI direction from ``docs/gui.md`` / ``docs/web.md``: the headless
+The chosen GUI direction from ``docs/dev/gui.md`` / ``docs/dev/web.md``: the headless
 engine runs in-process on CPython (C++ extensions intact) and a browser view
 renders a JSON viewport over it. Unlike a server + fetch design, the view runs
 inside a **pywebview** window and calls Python directly through the ``js_api``
@@ -81,6 +81,9 @@ from typing import Any, Literal, TypeVar
 
 from .. import __version__, formulahelp, goalseek, opt
 from .. import commands as shared
+from ..agent import AgentError
+from ..ask import Session, choose, chosen, models
+from ..config import AGENT_PROVIDERS, load_config
 from ..display import cell_clip_value, cell_color, cell_right_aligned, cell_text
 from ..engine import (
     COL_PX_MAX,
@@ -99,7 +102,7 @@ from ..engine import (
     ref,
 )
 from ..formula.lexer import entry_text
-from ..live import ACCESS, InUse, LiveWorkspace, Share
+from ..live import ACCESS, Approval, InUse, LiveWorkspace, Share
 from ..loader import demo_grid, load_workbook, needs_trust, save_workbook
 from ..opt import OptError, OptModel, cells_to_spec, parse_bounds, parse_cells
 from ..report import goal_json, solve_json, sweep_json
@@ -115,15 +118,23 @@ MAX_SEARCH_MATCHES = 1000
 # Changed cells outlined after one agent edit.
 MAX_AGENT_CELLS = 1000
 
-# How long an agent's model run waits for the user to allow it.
-ANSWER_S = 120.0
-
 _T = TypeVar("_T")
 
 # Public methods that wait on the user in a native dialog rather than on the
 # engine and reach the workbook only through methods that do lock, and the
-# polled agent status, which must answer while a long call holds the lock.
-_UNLOCKED = frozenset({"save_dialog", "open_dialog", "agent_status", "answer_agent"})
+# polled agent and conversation status, which must answer while a long call holds the lock.
+# `ask_models` waits for a server and does not touch the workbook.
+_UNLOCKED = frozenset(
+    {
+        "save_dialog",
+        "open_dialog",
+        "agent_status",
+        "answer_agent",
+        "ask_status",
+        "ask_stop",
+        "ask_models",
+    }
+)
 
 
 def _serialised(cls: type[_T]) -> type[_T]:
@@ -181,12 +192,12 @@ class Api:
         # Agent access to this workbook (`gridcalc.live`), off until the user allows it.
         self._changes = 0
         self._session = secrets.token_hex(4)
-        self._live = LiveWorkspace(self, self._ask_model, self._agent_edited)
+        self._approval = Approval()
+        self._live = LiveWorkspace(self, self._approval.ask, self._agent_edited)
         self._share: Share | None = None
         self._agent: dict[str, Any] = {"edits": 0, "message": "", "cells": []}
-        self._question: dict[str, Any] | None = None
-        self._answered = threading.Event()
-        self._allowed = False
+        # The agent panel's conversation (`gridcalc.ask`), made when it is first used.
+        self._ask: Session | None = None
         g.dirty = 0  # a freshly loaded (or demo) workbook is not user-modified
 
     def dims(self) -> dict[str, Any]:
@@ -851,6 +862,7 @@ class Api:
         self._changes += 1
         self.set_agent_access("off")
         self._live.reset()
+        self.ask_new()
         self._agent = {"edits": 0, "message": "", "cells": []}
         self._undo.clear()
         self._clip = None
@@ -969,7 +981,7 @@ class Api:
                 "error": "a PYTHON-mode workbook cannot be shared: its formulas are code",
             }
         if access == "off":
-            self._answer(False)
+            self._approval.refuse()
             if self._share is not None:
                 self._share.close()
                 self._share = None
@@ -988,7 +1000,8 @@ class Api:
         the active sheet, until the next change by either side.
         """
         name = self._g._active.name
-        agent, question = self._agent, self._question
+        agent, ask = self._agent, self._ask
+        question = self._approval.question or (ask.approval.question if ask else None)
         return {
             "access": self._live.access,
             "edits": agent["edits"],
@@ -1000,29 +1013,75 @@ class Api:
 
     def answer_agent(self, question: int, allow: bool) -> dict[str, Any]:
         """Answer the pending model question, by its id."""
-        q = self._question
-        if q is not None and q["id"] == question:
-            self._answer(allow is True)
+        self._approval.answer(question, allow is True)
+        if self._ask is not None:
+            self._ask.approval.answer(question, allow is True)
         return {"ok": True}
 
-    def _answer(self, allow: bool) -> None:
-        self._allowed = allow
-        self._question = None
-        self._answered.set()
+    def ask_status(self, ask: str = "", have: int = 0) -> dict[str, Any]:
+        """The agent panel's state, and its entries from number ``start`` on.
 
-    def _ask_model(self, sheet: str, backend: str, text: str) -> bool:
-        """Show the user a model the agent wants to run; wait for the answer, off the lock."""
-        self._answered.clear()
-        self._question = {
-            "id": secrets.randbits(31),
-            "sheet": sheet,
-            "backend": backend,
-            "text": text,
+        ``ask`` and ``have`` are the conversation the client holds and how many
+        entries of it. The last of those is sent again, since it may have grown,
+        and any before it that changed.
+        """
+        s = self._conversation()
+        touched, s.touched = s.touched, sys.maxsize
+        start = min(max(0, have - 1), touched) if ask == s.id else 0
+        return {
+            "id": s.id,
+            "running": s.running,
+            "provider": s.provider,
+            "providers": AGENT_PROVIDERS,
+            "model": s.model,
+            "chosen_model": s.chosen_model,
+            "notice": s.notice,
+            "cost": s.usage.cost,
+            "start": start,
+            "entries": [dataclasses.asdict(e) for e in s.entries[start:]],
         }
-        if not self._answered.wait(ANSWER_S):
-            self._question = None
-            return False
-        return self._allowed
+
+    def ask_send(self, text: str, selected: str = "") -> dict[str, Any]:
+        """Start a turn with the user's ``text``; poll `ask_status` for the reply."""
+        error = self._conversation().send(str(text), str(selected))
+        return {"ok": False, "error": error} if error else {"ok": True}
+
+    def ask_models(self, provider: str) -> dict[str, Any]:
+        """The names of ``provider``'s models, to suggest."""
+        try:
+            return {"ok": True, "models": models(load_config(), provider)}
+        except AgentError as exc:
+            return {"ok": False, "models": [], "error": str(exc)}
+
+    def ask_stop(self) -> dict[str, Any]:
+        """End the running turn, and any model it runs."""
+        if self._ask is not None:
+            self._ask.stop()
+        return {"ok": True}
+
+    def ask_new(self, provider: str = "", model: str | None = None) -> dict[str, Any]:
+        """End the conversation; the next message starts another.
+
+        ``provider`` and ``model`` change what it uses, as in `gridcalc.ask.choose`.
+        """
+        if provider and provider not in AGENT_PROVIDERS:
+            return {"ok": False, "error": f"no provider {provider!r}"}
+        if provider or model is not None:
+            try:
+                choose(load_config(), provider, None if model is None else str(model).strip())
+            except OSError as exc:
+                return {"ok": False, "error": f"cannot save the choice: {exc.strerror or exc}"}
+        if self._ask is not None:
+            self._ask.close()
+        self._ask = None
+        return {"ok": True}
+
+    def _conversation(self) -> Session:
+        if self._ask is None:
+            with self._lock:  # `ask_status` is not serialised
+                if self._ask is None:
+                    self._ask = Session(self, chosen(load_config()), self._agent_edited)
+        return self._ask
 
     def _agent_edited(self, tool: str, cells: list[tuple[str, int, int]]) -> None:
         n = len(cells)
@@ -1711,6 +1770,8 @@ def run(path: str | None = None) -> None:
         webview.start(gui=_gui_backend())
     finally:
         api.set_agent_access("off")
+        if api._ask is not None:
+            api._ask.close(wait=True)
 
 
 def cli_parser() -> argparse.ArgumentParser:

@@ -543,3 +543,34 @@ def test_iterate_is_undoable() -> None:
     assert u.undo(g) and g.iterate is None
     assert g._cells[(0, 0)].err is ExcelError.CIRC
     assert u.redo(g) and g.iterate == (100, 0.001)
+
+
+def test_colwidth_fits_or_sets_columns() -> None:
+    g = Grid()
+    g.setcells_bulk(
+        [
+            (0, 0, "A title that runs on over the empty cell beside it"),
+            (0, 1, "Total expenses"),
+            (1, 1, "1234.5"),
+            (2, 1, "x"),
+            (4, 1, "y" * 99),
+            (5, 1, "z"),
+        ]
+    )
+    undo = UndoManager()
+    assert shared.run("colwidth", g, undo).ok
+    w = g._active.widths
+    # A title does not count, short columns keep a minimum, and there is a limit.
+    assert w == {0: 124, 1: 76, 4: 492}
+    g.cell(0, 1).bold = 1
+    assert shared.run("colwidth", g, undo, [], (0, 0, 0, 5)).ok and w[0] > 124
+    assert shared.run("colwidth", g, undo, ["10"], (1, 0, 2, 0)).ok
+    assert (w[1], w[2]) == (92, 92)
+    undo.undo(g)
+    assert g._active.widths[1] == 76
+    for bad in ("0", "61", "x"):
+        assert not shared.run("colwidth", g, undo, [bad]).ok
+    assert shared.run("colwidth", g, undo, ["9"]).ok
+    assert g._active.widths == dict.fromkeys(range(6), 84)  # the columns in use only
+    assert not shared.run("colwidth", Grid(), undo).changed
+    assert not shared.run("colwidth", Grid(), undo, ["9"]).changed

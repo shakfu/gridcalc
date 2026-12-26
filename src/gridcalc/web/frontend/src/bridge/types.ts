@@ -401,6 +401,13 @@ export interface PywebviewApi {
   set_agent_access(access: AgentAccess): Promise<{ ok: boolean; error?: string }>
   agent_status(): Promise<AgentStatus>
   answer_agent(question: number, allow: boolean): Promise<OkResult>
+  ask_status(ask: string, have: number): Promise<AskStatus>
+  ask_send(text: string, selected: string): Promise<{ ok: boolean; error?: string }>
+  ask_models(provider: string): Promise<{ ok: boolean; models: string[]; error?: string }>
+  ask_stop(): Promise<OkResult>
+  // What is given is used from then on, in later sessions too. An empty `model`
+  // is the provider's default.
+  ask_new(provider?: string, model?: string): Promise<{ ok: boolean; error?: string }>
   clear_range(r0: number, c0: number, r1: number, c1: number): Promise<OkResult>
   set_format(
     r0: number,
@@ -555,9 +562,12 @@ export type AgentAccess = 'off' | 'read' | 'edit'
 // A model an agent wants to run, waiting for the user's answer.
 export interface AgentQuestion {
   id: number
-  sheet: string
-  backend: string
+  title: string
+  note: string
   text: string
+  // For a model only.
+  sheet?: string
+  backend?: string
 }
 
 export interface AgentStatus {
@@ -569,6 +579,32 @@ export interface AgentStatus {
   sheet: string
   cells: string[]
   question: AgentQuestion | null
+}
+
+export interface AskEntry {
+  kind: 'user' | 'text' | 'tool' | 'note'
+  text: string
+  failed: boolean
+  // Why a failed tool call was refused.
+  detail: string
+}
+
+export interface AskStatus {
+  id: string
+  running: boolean
+  provider: string
+  // Those that can be chosen.
+  providers: string[]
+  model: string
+  // Empty if `model` is the default.
+  chosen_model: string
+  // Who receives the messages and the cells the agent reads.
+  notice: string
+  // In dollars; null if the provider reports none.
+  cost: number | null
+  // `entries` are those from this number on.
+  start: number
+  entries: AskEntry[]
 }
 
 declare global {

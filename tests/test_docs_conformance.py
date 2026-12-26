@@ -337,7 +337,7 @@ def test_core_ctrl_keys_bound(key: str) -> None:
 # exactly the part that goes stale.
 
 LIMITATIONS = DOCS / "reference" / "limitations.md"
-TOPOLOGICAL = DOCS / "topological.md"
+TOPOLOGICAL = DOCS / "dev" / "topological.md"
 
 # A name in backticks inside a top-level bullet of the limitations page. The
 # admonition recording what is no longer a limitation names those functions

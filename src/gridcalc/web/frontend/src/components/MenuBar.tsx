@@ -44,6 +44,7 @@ interface MenuBarProps {
   onFind: () => void
   onModel: () => void
   onItems: () => void
+  onAsk: () => void
   onShowModel: () => void
   showModel: boolean
 }
@@ -103,6 +104,7 @@ export function MenuBar({
   onFind,
   onModel,
   onItems,
+  onAsk,
   onShowModel,
   showModel,
 }: MenuBarProps) {
@@ -249,6 +251,8 @@ export function MenuBar({
         <Item onSelect={onItems}>Data Items…</Item>
         <Item onSelect={onModel}>Model Editor</Item>
         <Item onSelect={onShowModel}>{showModel ? 'Hide Model' : 'Show Model'}</Item>
+        <Menubar.Separator className="menu-sep" />
+        <Item onSelect={onAsk}>Ask an Agent</Item>
       </Menu>
 
       <Menu label="Help">

@@ -675,3 +675,28 @@ def test_check_workbook_is_refused_after_an_edit(tmp_path):
 def test_check_workbook_bad_arguments(ws, args, says):
     with pytest.raises(ToolError, match=says):
         call(ws, "check_workbook", **args)
+
+
+def test_run_command_takes_a_range_on_another_sheet(ws):
+    rev, cells = revision(ws), {"Q1 Data!B2": "x"}
+    rev = call(ws, "edit_cells", base_revision=rev, cells=cells, new_sheets=["Q1 Data"])["revision"]
+    args = {"command": "blank", "range": "'Q1 Data'!B2"}
+    with pytest.raises(ToolError, match="range is on Q1 Data, but sheet is Nope"):
+        call(ws, "run_command", base_revision=rev, sheet="Nope", **args)
+    with pytest.raises(ToolError, match="no such sheet"):
+        call(ws, "run_command", base_revision=rev, command="blank", range="Nope!A1")
+    call(ws, "run_command", base_revision=rev, **args)
+    assert call(ws, "read_cells", targets=["Q1 Data!B2"])["values"]["Q1 Data!B2"] in ("", None)
+
+
+@pytest.mark.parametrize("where, n", [("A:B", 2), ("b", 1), ("$A:$C", 3), ("A1:B9", 2), ("B2", 1)])
+def test_colwidth_takes_columns(ws, where, n):
+    r = call(
+        ws,
+        "run_command",
+        base_revision=revision(ws),
+        command="colwidth",
+        args=["9"],
+        range=where,
+    )
+    assert r["message"].startswith(f"{n} column")

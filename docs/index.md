@@ -10,6 +10,8 @@ What sets it apart:
 
 - **Optimization in the sheet.** `:opt` solves LP, MIP and QP models built from cell formulas, as Excel's Solver does, with shadow prices, sweeps and infeasibility diagnosis. Cross-tab models, as in [SolverStudio](https://solverstudio.org), run PuLP, Pyomo, GMPL, MiniZinc or CP-SAT text over named ranges and tables and write the results back to the sheet.
 
+- **Built for AI agents too.** Ask a model to build a sheet or an optimization model from a panel in either app ([guide](guide/ask.md)), or give Claude Code and other clients the engine as an MCP server ([guide](guide/mcp.md)). gridcalc calculates and solves; the model writes the formulas.
+
 - **Python when formulas are not enough.** A workbook can use strict Excel formulas, Excel plus Python calls, or Python expressions with numpy and pandas, and can carry its own Python module.
 
 - **Safe to open.** A workbook's code -- a code block, Python formulas or a solver model -- runs only after you approve it. A model runs in a separate process with time and memory limits, no network access, and no file writes outside a private temporary directory.
@@ -42,11 +44,19 @@ gridcalc-web budget.json    # desktop window  (needs the [web] extra)
 
 - **Three formula modes** per file: strict Excel, Excel-plus-`py.*`, or full Python `eval` with numpy/pandas.
 
+- **Headless `.xlsx` runs** -- `--set`/`--get` by defined name, and batches from JSON ([reference](reference/cli.md#named-inputs-and-outputs)).
+
+- **Check against Excel** -- `gridcalc book.xlsx --check` lists the formulas whose results differ from the values Excel saved in the file ([reference](reference/cli.md#checking-against-excel)).
+
 - **xlsx interop** via OpenXLSX C++ -- read every sheet's formulas and values; export with cached values.
 
 - **Linear, mixed-integer and quadratic programming** built in via HiGHS -- `:opt max B4 vars A4:A5 st D4:D6` solves from cells in the sheet, with shadow prices, infeasibility diagnosis, and RHS sweeps. Models persist in the workbook.
 
 - **Optimization models over sheet data, as in SolverStudio** -- named ranges and tables become model data for a PuLP, Pyomo, GMPL, MiniZinc or CP-SAT model, which solves and writes its results back to the sheet. Runs on the built-in HiGHS, or the PuLP, Pyomo, GLPK, MiniZinc and CP-SAT solvers, in a confined process ([guide](guide/models.md)).
+
+- **An agent panel** in both apps -- `:ask build a loan schedule` has a model from OpenRouter, OpenAI, Anthropic or your own server edit the open workbook, or write and run an optimization model. It can also run an agent you already have, such as Claude Code or opencode, over ACP. One undo takes back a turn ([guide](guide/ask.md)).
+
+- **An MCP server for AI agents** -- `gridcalc-mcp` lets Claude Code and other clients read, calculate, solve and, with `--write`, edit workbooks, or with `--app` the one open in the desktop app. An edit based on an out-of-date read is refused ([guide](guide/mcp.md)).
 
 - **Goal seek** -- `:goal B10 = 100 by A1` adjusts a variable so a formula hits a target value.
 
@@ -62,11 +72,13 @@ gridcalc-web budget.json    # desktop window  (needs the [web] extra)
 | See what using it feels like | [Quick tour](tour.md) |
 | Use the mouse-driven desktop window | [Desktop app](desktop.md) |
 | Write formulas | [Formulas](guide/formulas.md), [Formula modes](guide/modes.md) |
+| Ask an AI model to edit the open workbook | [Ask an agent](guide/ask.md) |
 | Let an AI agent use a workbook | [AI agents (MCP)](guide/mcp.md) |
 | Solve an LP, MIP, or QP from the sheet | [Optimization](guide/optimization.md) |
 | Look up a `:` command | [Command reference](reference/commands.md) |
 | Drive the engine from Python | [Python API](reference/api/index.md) |
-| Know why it is built this way | [Design notes](topological.md) |
+| Know what a workbook's code can do | [Security](guide/security.md) |
+| Build gridcalc, or know why it is built this way | [Developer notes](https://github.com/shakfu/gridcalc/tree/main/docs/dev) |
 
 ## Try the examples
 

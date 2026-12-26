@@ -9,10 +9,6 @@ repo_name: shakfu/gridcalc
 edit_uri: edit/main/docs/
 copyright: MIT licensed
 
-# The design notes under docs/ are cross-referenced from CHANGELOG.md, TODO.md
-# and source comments by their repo-relative paths (`docs/topological.md`), so
-# they stay flat at the top of docs/ and are grouped by the nav rather than by
-# being moved into a subdirectory.
 nav:
   - Home: index.md
   - Install: install.md
@@ -28,13 +24,16 @@ nav:
       - Formatting: guide/formatting.md
       - Dates: guide/dates.md
       - Import and export: guide/import-export.md
+      - Ask an agent: guide/ask.md
       - AI agents (MCP): guide/mcp.md
+      - Security: guide/security.md
       - Configuration: guide/config.md
   - Reference:
       - Command reference: reference/commands.md
       - Headless CLI: reference/cli.md
       - File format: reference/file-format.md
       - Limitations: reference/limitations.md
+      - Keybindings: keybindings.md
       - Excel function coverage: function_coverage.md
       - Python API:
           - Overview: reference/api/index.md
@@ -45,14 +44,6 @@ nav:
           - goalseek: reference/api/goalseek.md
           - config: reference/api/config.md
           - sandbox: reference/api/sandbox.md
-  - Design notes:
-      - Topological recalc: topological.md
-      - 2D Vec: 2d-vec-design.md
-      - Security plan: security-plan.md
-      - Keybindings: keybindings.md
-      - Web frontend: web.md
-      - GUI direction: gui.md
-  - Development: development.md
   - Changelog: changelog.md
 
 theme:

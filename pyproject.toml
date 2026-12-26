@@ -57,9 +57,10 @@ dependencies = [
 # runtime deps) or `gridcalc[extras]` for everything: numpy enables
 # ndarray formulas and LAPACK-backed solvers, pandas enables
 # DataFrame formulas and the `:pd` commands, pygments enables
-# syntax-highlighted code preview in the trust prompt.
-extras = ["numpy>=1.24", "pandas>=2.0", "pygments>=2.15"]
-# Experimental web frontend (see docs/gui.md): an editable grid rendered in a
+# syntax-highlighted code preview in the trust prompt, and openai and
+# anthropic enable the agent panel's providers of those names.
+extras = ["anthropic>=1", "numpy>=1.24", "openai>=3", "pandas>=2.0", "pygments>=2.15"]
+# Experimental web frontend (see docs/dev/gui.md): an editable grid rendered in a
 # desktop webview. The engine stays in-process on CPython; pywebview embeds the
 # OS webview and bridges to it. `pip install gridcalc[web]` then `gridcalc-web`.
 web = ["pywebview>=5.0"]
@@ -73,9 +74,11 @@ ortools = ["ortools>=9.15"]
 
 [dependency-groups]
 dev = [
+    "anthropic>=1",
     "build>=1.0",
     "mypy>=1.19.1",
     "numpy>=1.24",
+    "openai>=3",
     "openpyxl>=3.1",
     "pandas>=2.0",
     "pandas-stubs>=2.0",

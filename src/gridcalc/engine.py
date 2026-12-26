@@ -3517,7 +3517,8 @@ class Grid:
         self.vc: int = 0
         self.vr: int = 0
         self.fmt: str = ""
-        self.dirty: int = 0
+        self.changes: int = 0  # rises each time `dirty` is set
+        self.dirty = 0
         self.cw: int = CW_DEFAULT
         # The workbook's default font as (face, size), from an xlsx; None is
         # whatever the writer uses (OpenXLSX: Calibri 12).
@@ -3601,6 +3602,17 @@ class Grid:
         # incremental path misses (mode, `clear_all`, sheet rename/removal).
         # While False, the next recalc is a full one, which always rebuilds.
         self._dep_graph_built: bool = False
+
+    @property
+    def dirty(self) -> int:
+        """1 if the workbook has unsaved changes. Every edit sets it."""
+        return self._unsaved
+
+    @dirty.setter
+    def dirty(self, value: int) -> None:
+        self._unsaved = value
+        if value:
+            self.changes += 1
 
     @property
     def mode(self) -> Mode:

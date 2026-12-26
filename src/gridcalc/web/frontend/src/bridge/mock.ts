@@ -34,6 +34,7 @@ import type {
   FormulaHint,
   AgentAccess,
   AgentStatus,
+  AskEntry,
 } from './types'
 
 const MOCK_FUNCTIONS: Record<string, string[]> = {
@@ -152,6 +153,9 @@ export function installMockBridge(): void {
 
   // Mirrors `Api._touch`: any mutation dirties the workbook and says so.
   let modelText = ''
+  let ask: AskEntry[] = []
+  let provider = 'openrouter'
+  const askModels: Record<string, string> = {}
   let agent: AgentStatus = { access: 'off', edits: 0, message: '', sheet: '', cells: [], question: null }
   let modelBackend: 'builtin' | 'pulp' | 'pyomo' | 'gmpl' | 'cpsat' | 'minizinc' = 'builtin'
   // Data items the mock `item`/`unitem` commands keep, for the items dialog.
@@ -556,6 +560,38 @@ export function installMockBridge(): void {
         return { ok: true }
       },
       agent_status: async (): Promise<AgentStatus> => ({ ...agent }),
+      ask_status: async (_ask: string, have: number) => {
+        const start = Math.max(0, have - 1)
+        return {
+          id: 'mock',
+          running: false,
+          provider,
+          providers: ['openrouter', 'openai', 'anthropic', 'local', 'acp'],
+          model: askModels[provider] || 'mock-model',
+          chosen_model: askModels[provider] ?? '',
+          notice: 'Your messages and the cells the agent reads go to example.com.',
+          cost: 0.01,
+          start,
+          entries: ask.slice(start),
+        }
+      },
+      ask_send: async (text: string) => {
+        const entry = { failed: false, detail: '' }
+        ask = [
+          ...ask,
+          { ...entry, kind: 'user', text },
+          { ...entry, kind: 'text', text: `You said: ${text}` },
+        ]
+        return { ok: true }
+      },
+      ask_models: async (p: string) => ({ ok: true, models: [`${p}-large`, `${p}-small`] }),
+      ask_stop: async () => ({ ok: true }),
+      ask_new: async (chosen?: string, model?: string) => {
+        ask = []
+        provider = chosen || provider
+        if (model !== undefined) askModels[provider] = model
+        return { ok: true }
+      },
       answer_agent: async () => {
         agent = { ...agent, question: null }
         return { ok: true }

@@ -16,6 +16,17 @@
   claude mcp add gridcalc-app -- gridcalc-mcp --app
   ```
 
+- **An agent panel in both apps: ask an AI model to edit the open workbook or to write and run a model.** `:ask` in the terminal; **Data > Ask an Agent** in the desktop app. It uses OpenRouter, OpenAI, Anthropic or a local OpenAI-compatible server, chosen in the panel or with `:provider <name> [model]`. gridcalc remembers the provider and each one's model for later sessions; the config sets the first. Model names are suggested from the provider's own list. The agent has gridcalc's tools and no others, so text in a workbook cannot make it read files or run commands. It cannot save, one undo takes back a turn, and each new model text is shown before it runs. The `agent_*` settings are read from the user config only, since they decide who receives the workbook's text. OpenAI and Anthropic need their packages, now part of `[extras]`, over a fallback to chat completions, which lack function calling or prompt caching there. Guide: `docs/guide/ask.md`; design and model comparison: `docs/dev/builtin-agent.md`.
+
+- **The agent panel can run an agent you already have, such as Claude Code or opencode**, over the Agent Client Protocol. It gets gridcalc's tools for the open workbook with no MCP setup. It also keeps its own, such as a shell, which gridcalc cannot limit; the panel says so, and shows any request the agent makes. macOS and Linux only. Guide: `docs/guide/ask.md`.
+
+  ```toml
+  agent_provider = "acp"
+  agent_command  = "opencode acp"
+  ```
+
+- **`:colwidth` fits columns to their contents**, or sets them to a number of characters. It sets the widths of the desktop app and `.xlsx`; the terminal keeps its single `:width`. A title over empty cells does not count, since it runs on over them. Agents have it too, and are now told to format a sheet they build and to keep inputs out of formulas.
+
 - **`:opt` models can use `SUMPRODUCT`**, in the objective, constraints and helper cells: `=SUMPRODUCT($A$1:$C$1,A5:C5)<=40`. It was refused, though most Excel Solver sheets are written with it. Text in a range counts as 0, as in Excel. A product of variables is quadratic, so it is allowed in the objective only.
 
 - **`--check` compares a workbook's results with the values Excel saved in it.** It lists each formula that differs, counts those that differ only because they read one, and exits 2 if there are any. Volatile formulas are held at Excel's value over skipping everything that reads them, so a model built on `TODAY()` is still checked. A file whose saved values may be placeholders is refused, since comparing with them would report false differences. So is one gridcalc saved, since its values are gridcalc's own. `--tolerance` sets the relative difference allowed. See `docs/reference/cli.md`.
@@ -25,6 +36,10 @@
   ```
 
 ### Fixed
+
+- **An `:opt` model whose cells are separated by spaces no longer loses all but the first.** `st E8 E9` applied `E8` only and reported the result as optimal, because text after a reference was ignored. Spaces now separate cells as commas do, so saved models written that way solve correctly. Other text after a reference is refused.
+
+- **Terminal prompts no longer answer themselves while `:solve` runs.** The main loop's 250 ms redraw timeout stayed set inside prompts, which took it for a key: "Unsaved changes. Quit anyway?" read as no, and messages closed at once.
 
 - **`IF`, `IFS`, `IFERROR` and `IFNA` paired arrays of different shapes by position, and `SWITCH` and `CHOOSE` failed on them.** `=IF({TRUE;FALSE},{1,2},{7,8})` gave a column of 1 and 8; it is now a 2x2 grid, broadcast as the operators do. `CHOOSE` takes an array index. The idioms that let `VLOOKUP` read a column to the left now work; they gave `#VALUE!` and `#N/A`:
 
@@ -205,7 +220,7 @@
 
 - **Lookups follow Excel 16.114 on blanks and unsorted data.** `MATCH(x,r,-1)` scans from the start. It stops at an equal value or at the first smaller one. It reads a blank `x` as 0. So `MATCH(2,{5,4,0,3,1},-1)` is 2; it took the last value >= 2. `XLOOKUP` and `XMATCH` rank a blank cell above every value in approximate and binary modes. A blank lookup value finds a blank cell, even past a whole column's used rows. `VLOOKUP` and `HLOOKUP` on a scalar table give `#N/A`, or `#VALUE!` for text.
 
-- **Array formulas over whole columns count the unused rows.** gridcalc reads `B:B` over the used rows only. An array computed from it dropped the other rows. So `SUMPRODUCT((B:B="")*1)` counted only the used blanks, and `ROWS(B:B*1)` gave the used height. `MAX((B:B<>"")*ROW(B:B))`, the usual last-used-row formula, was `#N/A`. Such an array now records the value its unused rows hold. Common aggregates and lookups count those rows without building them. Other functions pad them, up to one column. Past that, they read the used rows only. Design: [docs/dev/whole-column-tails.md](docs/dev/whole-column-tails.md).
+- **Array formulas over whole columns count the unused rows.** gridcalc reads `B:B` over the used rows only. An array computed from it dropped the other rows. So `SUMPRODUCT((B:B="")*1)` counted only the used blanks, and `ROWS(B:B*1)` gave the used height. `MAX((B:B<>"")*ROW(B:B))`, the usual last-used-row formula, was `#N/A`. Such an array now records the value its unused rows hold. Common aggregates and lookups count those rows without building them. Other functions pad them, up to one column. Past that, they read the used rows only. Design: [docs/dev/whole-column-tails.md](https://github.com/shakfu/gridcalc/blob/main/docs/dev/whole-column-tails.md).
 
 - **A trimmed whole-column array lines up with a full-height one.** `ROW(B:B)` has all 1048576 rows; `B:B<>""` has only the used ones. So `SUMPRODUCT(--(B:B<>""),ROW(B:B))` and `XLOOKUP(3,B:B,ROW(B:B))` gave `#VALUE!`. `SUM(IF(ROW(B:B)>2,B:B*2,0))` gave `#N/A`. Where the unused rows cannot matter, the full array is cut to the used rows. Elsewhere the trimmed one is padded.
 

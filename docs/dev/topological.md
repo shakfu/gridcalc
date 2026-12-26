@@ -274,7 +274,7 @@ Only revisit if profiling shows large ranges as a hot spot. Sparse subscribers s
 
 - ~~**Volatile functions** (`NOW()`, `RAND()`, `TODAY()`). Excel marks these as volatile and recomputes on every recalc. We don't have them yet; if/when we do, they're equivalent to the always-recompute fallback.~~ Resolved: `RAND`, `RANDBETWEEN`, `RANDARRAY`, `NOW` and `TODAY` are in the always-recompute set.
 
-- **Concurrency.** None of this is thread-safe. The TUI is single-threaded; not a current concern. The web bridge is multi-threaded; its `Api` serialises every call on one lock (`docs/web.md`).
+- **Concurrency.** None of this is thread-safe. The TUI is single-threaded; not a current concern. The web bridge is multi-threaded; its `Api` serialises every call on one lock (`docs/dev/web.md`).
 
 ## When to actually do this
 

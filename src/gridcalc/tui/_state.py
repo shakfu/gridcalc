@@ -24,3 +24,6 @@ _cfg: Config = Config()
 # over the grid (`:showmodel`). Read by the main loop and by `render.draw`.
 solve: Any = None  # commands.SolveRun | None
 show_model: bool = False
+
+# The `:ask` panel, once opened. Read by the main loop and by `render.draw`.
+ask: Any = None  # ask.Panel | None

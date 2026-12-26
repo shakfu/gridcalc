@@ -51,18 +51,20 @@ For a model written as text -- PuLP, Pyomo, GMPL, MiniZinc or CP-SAT over named 
 
 *`gridcalc-web example_lp.json` after `Optimize`: the decision cells are green on the sheet behind the dialog, and the constraint table carries the shadow prices and the range each right-hand side may take before the basis changes.*
 
+## Ask an agent
+
+**Data > Ask an Agent** opens a panel in which an AI model reads and edits the open workbook. Cells it changes are outlined, and one undo takes back a turn ([guide](guide/ask.md)).
+
 ## Workbooks that carry code
 
 A JSON workbook can hold a Python code block, and HYBRID and PYTHON mode formulas call into it. A JSON or xlsx workbook can also hold a solver model; it runs in a separate, restricted process, but only once the file is approved. Opening one is a decision, not a default: the file loads *formulas only*, and a dialog reports what it would run -- the cell and formula counts, the modules it names split by how much is known about each, and the code itself. Nothing has been executed to produce any of that; the file is parsed, not run.
 
 A PYTHON-mode workbook raises the dialog even without a code block, because its formulas are Python.
 
-Three answers. **Run code** loads it and the sheet recalculates against it. **Formulas only** leaves it withheld, and cells that call into it keep their error state. In a PYTHON-mode workbook it also leaves every formula unevaluated. **Cancel** loads nothing at all -- or, for a workbook named on the command line, leaves the formulas-only view already on screen. Modules that no list classifies need a second, separate answer: approving the file vouches for what the lists know about, and an unclassified module is unreviewed rather than known-safe. The reasoning is in the [security plan](security-plan.md); the curses frontend asks the same question at its own prompt.
+Three answers. **Run code** loads it and the sheet recalculates against it. **Formulas only** leaves it withheld, and cells that call into it keep their error state. In a PYTHON-mode workbook it also leaves every formula unevaluated. **Cancel** loads nothing at all -- or, for a workbook named on the command line, leaves the formulas-only view already on screen. Modules that no list classifies need a second, separate answer: approving the file vouches for what the lists know about, and an unclassified module is unreviewed rather than known-safe. See [Security](guide/security.md); the terminal app asks the same question at its own prompt.
 
-Turning the sandbox off (`GRIDCALC_SANDBOX=0`, or `sandbox = false` in the config) removes the question along with the protection: the code loads unasked, as it does in the terminal.
+Turning the sandbox off with `GRIDCALC_SANDBOX=0` removes the question along with the protection: the code loads unasked, as it does in the terminal. The desktop app ignores `sandbox` in the config.
 
 ## Not there yet
 
 The object editor for Vec/ndarray/DataFrame cells, code-block editing (`:e`), pandas import/export, and `:move`/`:replicate`.
-
-See the [web frontend design note](web.md) for the full parity table and [GUI direction](gui.md) for why this direction was chosen over the alternatives.

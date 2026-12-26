@@ -2,6 +2,8 @@
 
 `gridcalc-mcp` lets an AI agent read, calculate, solve and edit workbooks through the [Model Context Protocol](https://modelcontextprotocol.io/). It is in the core install and needs no Excel. It runs as a local process that the agent's client starts, and opens no network port.
 
+To ask from inside gridcalc instead, see [Ask an agent](ask.md).
+
 ## Connect a client
 
 For Claude Code, run this in the project that holds the workbooks:
@@ -50,7 +52,7 @@ You set the limits when the server starts. No tool can change them.
 | `run_model` | With `--models` or `--trust`: a sheet's PuLP, Pyomo, GMPL, MiniZinc or CP-SAT model ([Cross-tab models](models.md)). |
 | `edit_cells` | With `--write`: values and formulas. |
 | `edit_model` | With `--write`: a sheet's model text, backend and data items. Runs nothing; lists what would stop the model from running. |
-| `run_command` | With `--write`: insert, delete and sort rows, define names and tables, format. |
+| `run_command` | With `--write`: insert, delete and sort rows, define names and tables, format, fit columns. |
 | `create_workbook` | With `--write`: a new `.json` or `.xlsx` file. |
 | `undo_edit` | With `--write`: puts the file back as it was before the server's last edit. |
 

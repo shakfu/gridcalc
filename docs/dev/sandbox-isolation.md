@@ -4,7 +4,7 @@ Status: **not implemented**. This note records the design and the reasons it has
 
 ## Problem
 
-`docs/security-plan.md` lists four layers, none of which is a process boundary. Two consequences are documented there as caveats:
+`docs/dev/security-plan.md` lists four layers, none of which is a process boundary. Two consequences are documented there as caveats:
 
 - **Filesystem reach.** `_make_eval_globals` (`engine.py:414`) puts whole module objects in the namespace, so approved workbook code calls `np.savetxt('/anywhere', ...)`. AST validation cannot stop this: `savetxt` is an ordinary attribute on an approved module.
 
@@ -12,7 +12,7 @@ Status: **not implemented**. This note records the design and the reasons it has
 
 These are separate goals. Isolation addresses both, but by different mechanisms and with different portability.
 
-PYTHON-mode formulas are `eval()`ed, and the formula validator can be bypassed for read-only disclosure. A file with such formulas now raises the trust prompt, so this needs approval too. See "Known gaps" in `docs/security-plan.md`.
+PYTHON-mode formulas are `eval()`ed, and the formula validator can be bypassed for read-only disclosure. A file with such formulas now raises the trust prompt, so this needs approval too. See "Known gaps" in `docs/dev/security-plan.md`.
 
 ## Unit of isolation
 
@@ -98,4 +98,4 @@ Ordered by cost against risk removed:
 
 3. Build process isolation only if untrusted execution becomes a supported feature, and scope it to PYTHON mode first. Treat HYBRID's `py.*` gateway as a separate decision.
 
-Do not describe the current sandbox as a security boundary in the meantime. `docs/security-plan.md` says the trust gate is the boundary. That holds for code blocks and modules; formulas pass no gate.
+Do not describe the current sandbox as a security boundary in the meantime. `docs/dev/security-plan.md` says the trust gate is the boundary. That holds for code blocks and modules; formulas pass no gate.

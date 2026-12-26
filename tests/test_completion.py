@@ -112,6 +112,7 @@ def test_registry_choices(g):
     assert complete("mode e", g) == ("mode excel ", ["excel"])
     assert complete("sort A d", g) == ("sort A desc ", ["desc"])
     assert complete("gf $", g)[0] == "gf $ "
+    assert complete("provider openr", g)[0] == "provider openrouter "
 
 
 def test_alias_resolves_to_its_command(g):

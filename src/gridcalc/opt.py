@@ -155,37 +155,42 @@ def _solve_lp(*args: Any, **kwargs: Any) -> Any:
 # boundary, so no frontend re-implements them; `tui/solve.py` re-imports them.
 
 
+def _whole_ref(text: str) -> tuple[int, int] | None:
+    """The (col, row) of ``text`` if all of it is one reference."""
+    text = text.strip()
+    m = ref(text)
+    return m[1:] if m and m[0] == len(text) else None
+
+
 def parse_cells(spec: str) -> list[tuple[int, int]]:
-    """Expand a cell-list spec like ``A1:B3`` or ``A1,A2,B5`` into (col,row)s.
+    """Expand a cell-list spec like ``A1:B3`` or ``A1,A2 B5`` into (col,row)s.
 
     Returns the cells in row-major order within each range and in spec order
-    across comma-separated parts. Duplicate-detection is the caller's job.
+    across parts, which commas or spaces separate. Duplicate-detection is the caller's job.
     Raises ``ValueError`` on a malformed ref.
     """
     out: list[tuple[int, int]] = []
-    for part in spec.split(","):
-        part = part.strip()
+    for part in re.split(r"[,\s]+", re.sub(r"\s*:\s*", ":", spec)):
         if not part:
             continue
         if ":" in part:
             a_str, b_str = part.split(":", 1)
-            a = ref(a_str.strip())
-            b = ref(b_str.strip())
+            a = _whole_ref(a_str)
+            b = _whole_ref(b_str)
             if not a or not b:
                 raise ValueError(f"bad cell range: {part}")
-            _, c1, r1 = a
-            _, c2, r2 = b
+            c1, r1 = a
+            c2, r2 = b
             c1, c2 = sorted((c1, c2))
             r1, r2 = sorted((r1, r2))
             for c in range(c1, c2 + 1):
                 for r in range(r1, r2 + 1):
                     out.append((c, r))
         else:
-            m = ref(part)
+            m = _whole_ref(part)
             if not m:
                 raise ValueError(f"bad cell ref: {part}")
-            _, c, r = m
-            out.append((c, r))
+            out.append(m)
     return out
 
 
@@ -247,10 +252,10 @@ def parse_bounds(spec: str) -> dict[tuple[int, int], tuple[float, float]]:
         if "=" not in part:
             raise ValueError(f"bounds entry missing '=': {part}")
         cellref_str, range_str = part.split("=", 1)
-        m = ref(cellref_str.strip())
+        m = _whole_ref(cellref_str)
         if not m:
             raise ValueError(f"bad cell ref in bounds: {cellref_str}")
-        _, c, r = m
+        c, r = m
         if ":" not in range_str:
             raise ValueError(f"bounds range needs 'lo:hi': {range_str}")
         lo_s, hi_s = range_str.split(":", 1)

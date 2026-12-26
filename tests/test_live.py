@@ -307,7 +307,7 @@ def test_a_model_runs_only_when_the_user_allows_it():
 
 
 def test_an_unanswered_question_times_out(monkeypatch):
-    monkeypatch.setattr("gridcalc.web.ANSWER_S", 0.05)
+    monkeypatch.setattr("gridcalc.live.ANSWER_S", 0.05)
     api = _modelled()
     with pytest.raises(ToolError, match="did not allow"):
         call(api, "run_model")
@@ -429,3 +429,14 @@ def test_app_takes_no_file_options():
         [sys.executable, "-m", "gridcalc.mcp", "--app", "--write"], capture_output=True, text=True
     )
     assert p.returncode == 2 and "--app takes no other option" in p.stderr
+
+
+def test_a_table_for_a_new_sheet_does_not_land_on_the_active_one():
+    api = _api()
+    rev = revision(api)
+    with pytest.raises(ToolError, match="Plan!A1"):
+        call(api, "edit_cells", base_revision=rev, cells={"A1": "x"}, new_sheets=["Plan"])
+    assert (text(api, 0, 0), api._g.sheet_names()) == ("2", ["Sheet1"])
+    cells = {"A1": 3, "Plan!A1": "x"}
+    call(api, "edit_cells", base_revision=rev, cells=cells, new_sheets=["Plan"])
+    assert text(api, 0, 0) == "3"

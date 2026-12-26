@@ -468,6 +468,18 @@ class _SafeScreen:
             curses.update_lines_cols()
         return ch
 
+    def get_wch(self) -> int | str:
+        """A character, or a keycode; -1 on timeout, as `getch`."""
+        try:
+            ch = self._win.get_wch()
+        except AttributeError:  # curses built without wide characters
+            return self.getch()
+        except curses.error:
+            return -1
+        if ch == curses.KEY_RESIZE:
+            curses.update_lines_cols()
+        return ch
+
     def addnstr(self, *args: Any) -> None:
         with contextlib.suppress(curses.error):
             self._win.addnstr(*args)
@@ -532,10 +544,16 @@ def mainloop(stdscr: curses.window, g: Grid) -> None:
             startup_warnings = False
             show_load_warnings(stdscr, g)
             continue
-        # While a model runs, wake every 250 ms to redraw its timer and pick
-        # up its result; otherwise block for a key.
-        stdscr.timeout(250 if _state.solve is not None else -1)
-        ch = stdscr.getch()
+        # While a model or the agent runs, wake every 250 ms to redraw and
+        # pick up its result; otherwise block for a key.
+        panel = _state.ask
+        if panel is not None and panel.ask_model(stdscr):
+            continue
+        busy = _state.solve is not None or (panel is not None and panel.running)
+        stdscr.timeout(250 if busy else -1)
+        ch = stdscr.getch() if panel is None else panel.wait(stdscr.getch)
+        # Block again, or a prompt would take the timeout for an answer.
+        stdscr.timeout(-1)
         if ch == -1:
             continue
 
@@ -782,7 +800,11 @@ def main() -> None:
         with contextlib.suppress(curses.error):  # unsupported on e.g. TERM=vt100
             curses.curs_set(0)
         init_colors()
-        mainloop(cast(curses.window, _SafeScreen(stdscr)), g)
+        try:
+            mainloop(cast(curses.window, _SafeScreen(stdscr)), g)
+        finally:
+            if _state.ask is not None:
+                _state.ask.close()
 
     curses.wrapper(_main)
 

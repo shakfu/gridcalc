@@ -17,6 +17,8 @@ from gridcalc.opt import (
     extract_constraint,
     extract_linear,
     extract_quadratic,
+    parse_bounds,
+    parse_cells,
     solve,
 )
 
@@ -2157,3 +2159,17 @@ def test_solve_a_model_written_with_sumproduct():
     )
     assert res.objective == pytest.approx(36.0)
     assert g.cell(2, 1).val == pytest.approx(36.0)
+
+
+@pytest.mark.parametrize("spec", ["A1:A2,B5", "A1:A2 B5", "A1 : A2 , $B$5", " A1  A2\tB5 "])
+def test_cells_are_separated_by_commas_or_spaces(spec):
+    """`E8 E9` once meant `E8` alone, so a model lost its other constraints."""
+    assert parse_cells(spec) == [(0, 0), (0, 1), (1, 4)]
+
+
+@pytest.mark.parametrize("spec", ["A1x", "A1;A2", "A1:B2:C3", "A1:B2x", "Plan!A1", "A1>=0"])
+def test_text_after_a_cell_is_refused(spec):
+    with pytest.raises(ValueError, match="bad cell"):
+        parse_cells(spec)
+    with pytest.raises(ValueError, match="bad cell"):
+        parse_bounds("A1 A2=0:1")

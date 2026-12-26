@@ -164,7 +164,7 @@ typecheck:
 
 # Type-check and test the web frontend. The whole TypeScript/React layer was
 # previously outside every quality gate -- `make qa` guarded the Python and
-# nothing guarded the client, which is the failure mode docs/web.md warned
+# nothing guarded the client, which is the failure mode docs/dev/web.md warned
 # about for the old inline HTML string. Skipped (not failed) when Bun is
 # absent or the frontend has never been `bun install`ed, since the web extra is
 # optional and the curses TUI must stay buildable without it.

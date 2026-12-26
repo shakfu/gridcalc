@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from . import cli, commands
-from .book import Book, BookError, _cells_of, _json, _put, _quote, _rows, errors
+from .book import Book, BookError, _cells_of, _json, _put, _quote, _rows, _unquote, errors
 from .display import cell_text
 from .engine import (
     EMPTY,
@@ -61,6 +61,7 @@ _UNDO_BYTES = 100_000_000
 # formulas as Python. The listing commands are covered by describe_workbook.
 COMMANDS = (
     "blank",
+    "colwidth",
     "delcol",
     "delrow",
     "format",
@@ -77,6 +78,14 @@ COMMANDS = (
 )
 
 CellAt = tuple[str, int, int]
+
+STYLE = (
+    " When you build a sheet: give each input and assumption its own labelled cell and refer to "
+    "it, thresholds included, so that no formula holds a number the user may want to change. "
+    "Then, unless the sheet has its own style, use run_command to make titles and headings bold "
+    "(format b), to format money (format ,.2f), percentages (format .1%) and dates (format "
+    "yyyy-mm-dd), and last to fit each sheet's columns (colwidth, with no range)."
+)
 
 
 class ToolError(Exception):
@@ -205,6 +214,8 @@ class Workspace:
     ) -> None:
         self.root = Path(root).resolve()
         self.write = write
+        if write:
+            self.instructions += STYLE
         self.trust = trust
         self.models = models or trust
         self._books: OrderedDict[Path, tuple[str, Book]] = OrderedDict()
@@ -604,11 +615,24 @@ class Workspace:
 
     def _edit_cells(self, args: dict[str, Any]) -> dict[str, Any]:
         def change(book: Book) -> dict[str, Any]:
-            for name in args.get("new_sheets", ()):
+            new = args.get("new_sheets", ())
+            for name in new:
                 book.grid.add_sheet(name)
+            if new and args["cells"]:
+                self._require_a_write_to(new, book, args["cells"])
             return {"written": self._write(book, args["cells"])}
 
         return self._edit(args, change)
+
+    @staticmethod
+    def _require_a_write_to(new: list[str], book: Book, cells: dict[str, Any]) -> None:
+        """Refuse a table meant for a new sheet that would land on the active one."""
+        if not {book.resolve(name).sheet for name in cells} & set(new):
+            active = book.grid._active.name
+            raise ToolError(
+                f"not written: no cell is on the new sheet, since a name without a sheet is on "
+                f"{active}. Name it, as {new[0]}!A1, or 'My Sheet'!A1 if it holds a space."
+            )
 
     @staticmethod
     def _write(book: Book, cells: dict[str, Any]) -> int:
@@ -645,11 +669,20 @@ class Workspace:
         def change(book: Book) -> dict[str, Any]:
             g = book.grid
             selection = None
+            sheet, _, local = args.get("range", "").rpartition("!")
+            if sheet:
+                sheet = _unquote(sheet)
+                if args.get("sheet", sheet) != sheet:
+                    raise ToolError(f"range is on {sheet}, but sheet is {args['sheet']}")
+                args.update(sheet=sheet, range=local)
             with book._on_sheet(args.get("sheet")) if "sheet" in args else nullcontext():
                 if "range" in args:
-                    selection = commands.parse_range(args["range"])
+                    text = args["range"]
+                    if args["command"] == "colwidth":  # which takes columns too, as A:D
+                        text = re.sub(r"\b([A-Za-z]+)(?=:|$)", r"\g<1>1", text)
+                    selection = commands.parse_range(text)
                     if selection is None:
-                        raise ToolError(f"bad range: {args['range']}; give A1:B3, and sheet apart")
+                        raise ToolError(f"bad range: {args['range']}; give one, such as A1:B3")
                 cmd = commands.lookup(args["command"])
                 if cmd is not None and cmd.needs_selection and selection is None:
                     raise ToolError(f"{args['command']} needs a range")
@@ -908,7 +941,9 @@ class Workspace:
                         **saving,
                         "cells": {
                             "type": "object",
-                            "description": '{"B2": 5, "C2:C9": "=A2*B2", "Rate": 0.05}',
+                            "description": '{"B2": 5, "C2:C9": "=A2*B2", "Rate": 0.05, '
+                            '"Plan!A1": "x"}; '
+                            "without a sheet name, a cell is on the active sheet",
                         },
                         "new_sheets": {**strings, "description": "sheets to add first"},
                     },
@@ -924,7 +959,10 @@ class Workspace:
                         **saving,
                         "command": {"type": "string", "enum": list(COMMANDS)},
                         "args": strings,
-                        "range": {"type": "string", "description": "what to act on, e.g. A2:C9"},
+                        "range": {
+                            "type": "string",
+                            "description": "what to act on: A2:C9 or Plan!A2:C9",
+                        },
                         "sheet": sheet,
                     },
                     ("path", "base_revision", "command"),

@@ -12,6 +12,8 @@ What sets it apart:
 
 - **Optimization in the sheet.** `:opt` solves LP, MIP and QP models built from cell formulas, as Excel's Solver does, with shadow prices, sweeps and infeasibility diagnosis. Cross-tab models, as in [SolverStudio](https://solverstudio.org), run PuLP, Pyomo, GMPL, MiniZinc or CP-SAT text over named ranges and tables and write the results back to the sheet.
 
+- **Built for AI agents too.** Ask a model to build a sheet or an optimization model from a panel in either app ([guide](docs/guide/ask.md)), or give Claude Code and other clients the engine as an MCP server ([guide](docs/guide/mcp.md)). gridcalc calculates and solves; the model writes the formulas.
+
 - **Python when formulas are not enough.** A workbook can use strict Excel formulas, Excel plus Python calls, or Python expressions with numpy and pandas, and can carry its own Python module.
 
 - **Safe to open.** A workbook's code -- a code block, Python formulas or a solver model -- runs only after you approve it. A model runs in a separate process with time and memory limits, no network access, and no file writes outside a private temporary directory.
@@ -109,7 +111,9 @@ Full reference: <https://shakfu.github.io/gridcalc/reference/cli/#named-inputs-a
 
 - **Optimization models over sheet data, as in SolverStudio** -- named ranges and tables become model data for a PuLP, Pyomo, GMPL, MiniZinc or CP-SAT model, which solves and writes its results back to the sheet. Runs on the built-in HiGHS, or the PuLP, Pyomo, GLPK, MiniZinc and CP-SAT solvers, in a confined process ([guide](docs/guide/models.md)).
 
-- **An MCP server for AI agents** -- `gridcalc-mcp` lets Claude Code and other clients read, calculate, solve and, with `--write`, edit workbooks. An edit based on an out-of-date read is refused ([guide](docs/guide/mcp.md)).
+- **An agent panel** in both apps -- `:ask build a loan schedule` has a model from OpenRouter, OpenAI, Anthropic or your own server edit the open workbook, or write and run an optimization model. It can also run an agent you already have, such as Claude Code or opencode, over ACP. One undo takes back a turn ([guide](docs/guide/ask.md)).
+
+- **An MCP server for AI agents** -- `gridcalc-mcp` lets Claude Code and other clients read, calculate, solve and, with `--write`, edit workbooks, or with `--app` the one open in the desktop app. An edit based on an out-of-date read is refused ([guide](docs/guide/mcp.md)).
 
 - **Goal-seek** -- `:goal B10 = 100 by A1` adjusts a variable so a formula hits a target value.
 
@@ -121,7 +125,7 @@ Full reference: <https://shakfu.github.io/gridcalc/reference/cli/#named-inputs-a
 
 ```sh
 pip install gridcalc            # core: zero third-party runtime deps
-pip install 'gridcalc[extras]'  # adds numpy, pandas, pygments
+pip install 'gridcalc[extras]'  # adds numpy, pandas, pygments, openai, anthropic
 pip install 'gridcalc[web]'     # adds the desktop window (gridcalc-web)
 pip install 'gridcalc[pulp]'    # runs models under the PuLP library and its solvers
 pip install 'gridcalc[pyomo]'   # runs models written with Pyomo
@@ -187,12 +191,14 @@ Results go to stdout as JSON with a documented schema, and the exit code separat
 | Quick tour | <https://shakfu.github.io/gridcalc/tour/> |
 | Desktop app (web frontend) | <https://shakfu.github.io/gridcalc/desktop/> |
 | Formulas, functions, named ranges | <https://shakfu.github.io/gridcalc/guide/formulas/> |
+| Ask an agent (panel, providers, ACP) | <https://shakfu.github.io/gridcalc/guide/ask/> |
 | AI agents (MCP server) | <https://shakfu.github.io/gridcalc/guide/mcp/> |
 | Optimization (LP/MIP/QP, sensitivity, sweeps) | <https://shakfu.github.io/gridcalc/guide/optimization/> |
 | Headless CLI (named inputs/outputs, solve, goal, sweep, eval, convert) | <https://shakfu.github.io/gridcalc/reference/cli/> |
 | File format | <https://shakfu.github.io/gridcalc/reference/file-format/> |
 | Python API | <https://shakfu.github.io/gridcalc/reference/api/> |
-| Design notes (recalc, security, web frontend) | <https://shakfu.github.io/gridcalc/topological/> |
+| Security: what a workbook's code can do | <https://shakfu.github.io/gridcalc/guide/security/> |
+| Development and design notes | [`docs/dev/`](docs/dev/) |
 
 The pages are built from [`docs/`](docs/) with MkDocs; `make docs-serve` previews them locally.
 
@@ -207,7 +213,7 @@ make docs       # build the documentation site
 make wheel      # cpXX-cpXX wheel for current Python
 ```
 
-The full target list is in the [development guide](https://shakfu.github.io/gridcalc/development/), and `make help` prints it.
+The full target list is in the [development guide](docs/dev/development.md), and `make help` prints it.
 
 ## Prior Art
 

@@ -170,7 +170,7 @@ Full recalc of 20k `=X*2+1` formulas, microseconds per formula, best of 9. Same 
 
 What remains in that 7.3 us, from timers inside `_recalc_topo`:
 
-- Graph rebuild: about 2.9 us. A full `recalc()` always rebuilds, because undo, sort and the CLI write cells directly (`docs/topological.md`).
+- Graph rebuild: about 2.9 us. A full `recalc()` always rebuilds, because undo, sort and the CLI write cells directly (`docs/dev/topological.md`).
 
 - `evaluate()`: about 1.7 us. With a function call it is 4.5 us (`=ROUND(X/3,2)`).
 

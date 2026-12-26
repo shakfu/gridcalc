@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 import multiprocessing as mp
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -64,6 +64,9 @@ class Target:
 
 class Book:
     """A loaded workbook driven through its defined names."""
+
+    # Polled during a model run; once true, the run and those after it are cancelled.
+    stop: Callable[[], bool] = staticmethod(lambda: False)
 
     def __init__(self, grid: Grid) -> None:
         self.grid = grid
@@ -305,7 +308,7 @@ class Book:
 
         with self._on_sheet(sheet):
             return modelrun.run_model(
-                self.grid, timeout=timeout or modelrun.TIMEOUT_S, trusted=True
+                self.grid, timeout=timeout or modelrun.TIMEOUT_S, trusted=True, stop=self.stop
             )
 
     def solve_many(

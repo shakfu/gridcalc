@@ -23,6 +23,8 @@ make test-web   # Playwright tests driving the built bundle in headless Chromium
 
 ## Documentation
 
+`docs/` is the user manual, which the site publishes. `docs/dev/` is for developers and is not published. A published page or the changelog links to it by its GitHub address, since a relative link fails the build.
+
 ```sh
 make docs        # build the site into site/ (strict: broken links fail)
 make docs-serve  # live-reloading preview on http://127.0.0.1:8000

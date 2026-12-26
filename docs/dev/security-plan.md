@@ -1,5 +1,7 @@
 # gridcalc Security Plan
 
+User guide: `docs/guide/security.md`.
+
 ## Problem Statement
 
 gridcalc evaluates user-provided formulas with Python's `eval()` and executes code blocks with `exec()`. This is the source of its power -- users get the full expressiveness of Python expressions, including list comprehensions, math functions, and (with this plan) third-party libraries like numpy. But `eval()` and `exec()` are also the primary attack surface if gridcalc ever loads untrusted content.
@@ -114,7 +116,7 @@ The eval globals dict restricts `__builtins__` to a curated set: `abs`, `min`, `
 
 ## Solver models
 
-A sheet's model ([Cross-tab models](guide/models.md)) is code too, but it does not run in the application's process. Each solve starts a child process, so a model has a resource boundary that formulas and the code block do not. Its layers, outermost first:
+A sheet's model ([Cross-tab models](../guide/models.md)) is code too, but it does not run in the application's process. Each solve starts a child process, so a model has a resource boundary that formulas and the code block do not. Its layers, outermost first:
 
 | Layer | What it does |
 |-|-|
@@ -164,15 +166,15 @@ Files without `requires` are fully backward compatible.
 
 - **A missing or unknown `mode` loads as PYTHON (S3). Mitigated.** The default is unchanged, so v1 files keep their meaning. Such a file now raises the prompt when it has formulas.
 
-- **A working-directory `gridcalc.toml` can disable the sandbox (S4).** Config lookup checks the CWD before `$XDG_CONFIG_HOME`. The TUI and the headless CLI apply its `sandbox` key. With `sandbox = false`, validation and the startup trust prompt are both off. `GRIDCALC_SANDBOX` overrides config when set.
+- **A working-directory `gridcalc.toml` could disable the sandbox (S4). Closed.** `sandbox` and the other keys in `config.USER_ONLY_KEYS` are read from the user config only. `GRIDCALC_SANDBOX` overrides config when set.
 
-- **The startup trust prompt prints the code preview unescaped (S5).** Terminal escape sequences in a code comment can hide lines on screen.
+- **The startup trust prompt printed the code preview unescaped (S5). Closed.** Terminal escape sequences in a code comment could hide lines on screen; control characters are now shown as escapes.
 
 - **Module classification used the top-level name (S6). Closed.** `numpy.ctypeslib` classified as safe. A submodule is now classified by its own dotted name; only `blocked` passes down from a package.
 
 - **An approved module handed out every module it imported (S8). Closed for safe modules.** The formula namespace held the module object, and any non-dunder attribute is allowed: with `numpy` approved, `np.f2py.os` was `os` and `np._globals.enum.bltns` was `builtins`. Refusing attributes named after blocked modules does not hold, because `np.f2py.f2py2e.argparse._os` is `os`. Safe modules are now facades. Modules without one are still whole and are labelled unrestricted. Methods on values are outside a facade, so the validator refuses the attribute names of the ones that write a file (`tofile`, `dump`, the pandas `to_*` writers, `savefig`) or evaluate a string (`eval`, `query`). pandas still reaches its writers by string dispatch (`df.apply("to_csv", ...)`), so it stays unrestricted. See `TODO.md`.
 
-- **No limit on formula depth or run time (S7).** Neither needs approval. A deeply nested formula raises `RecursionError`, which the web and CLI load paths now catch. A formula that builds a 10^8-element array hangs the session.
+- **No limit on formula depth or run time (S7). Partly closed.** Nesting is capped at 64 levels in EXCEL and HYBRID mode, and a recalculation there stops after 30 s. PYTHON mode has neither limit. Before that: A deeply nested formula raises `RecursionError`, which the web and CLI load paths now catch. A formula that builds a 10^8-element array hangs the session.
 
 ## Implementation
 

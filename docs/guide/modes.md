@@ -16,4 +16,4 @@ Switch with `:mode <name>`. The change is refused if any current formula does no
 
 Files without an explicit `mode` field load as `PYTHON`, for backwards compatibility with workbooks written before modes existed. `:xlsx load` switches to `EXCEL` automatically, since an imported workbook's formulas are Excel formulas by definition.
 
-The mode also decides which recalculation engine runs: EXCEL and HYBRID use a dependency graph derived from the parsed formula ASTs and evaluate in topological order, while PYTHON iterates to a fixed point. See [Topological recalc](../topological.md) for why, and [Security plan](../security-plan.md) for what the sandbox does on each path.
+The mode also decides which recalculation engine runs: EXCEL and HYBRID use a dependency graph derived from the parsed formula ASTs and evaluate in topological order, while PYTHON iterates to a fixed point. See [Security](security.md) for what each mode may run.

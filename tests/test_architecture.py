@@ -55,6 +55,14 @@ CORE_MODULES = (
     "mcptools.py",
     # The same tools on the workbook open in the desktop app.
     "live.py",
+    # An agent whose only tools are those.
+    "agent.py",
+    # Its `openai` and `anthropic` providers, through those packages.
+    "agentsdk.py",
+    # An agent of the user's own in its place, over the Agent Client Protocol.
+    "acp.py",
+    # The conversation behind both frontends' agent panels.
+    "ask.py",
     # `--check`: results against the values Excel saved in the file.
     "xlsxcheck.py",
     # Defined names read as model data and written back after a solve.
@@ -92,7 +100,7 @@ CORE_MODULES = (
 )
 
 # Presentation layer. `tui` is the curses view; `web` (pywebview) is the
-# experimental editable view (docs/gui.md). Both depend on the engine, never
+# experimental editable view (docs/dev/gui.md). Both depend on the engine, never
 # the reverse.
 VIEW_MODULES = ("tui", "web")
 

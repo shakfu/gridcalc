@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -377,8 +378,12 @@ class ModelJob:
         timeout: float = TIMEOUT_S,
         mem_mb: int = MEM_MB,
         trusted: bool | None = None,
+        stop: Callable[[], bool] = lambda: False,
     ) -> None:
-        """``trusted`` overrides the file's trust for the model only; None keeps it."""
+        """``trusted`` overrides the file's trust for the model only; None keeps it.
+
+        ``stop`` is polled while the child runs; once true, the run is cancelled.
+        """
         sh = g._active
         if not sh.model_text.strip():
             raise ModelError(f"sheet {sh.name} has no model")
@@ -409,6 +414,7 @@ class ModelJob:
         self._out_lock = threading.Lock()
         self._reply_line = ""
         self._cancelled = False
+        self._stop = stop
         self.reply: dict[str, Any] | None = None
         self.error: ModelError | None = None
 
@@ -458,7 +464,7 @@ class ModelJob:
         The child sets RLIMIT_AS itself, but macOS does not enforce it, so the
         parent also polls the child's resident memory.
         """
-        if self._cancelled:
+        if self._cancelled or self._stop():
             raise ModelError("model cancelled")
         if self.backend not in _PROGRAM_BACKENDS:
             return self._spawn(None)
@@ -521,6 +527,8 @@ class ModelJob:
                 proc.wait(_POLL_S)
             if proc.poll() is not None:
                 break
+            if self._stop():
+                self.cancel()
             if time.monotonic() > deadline:
                 killed = f"stopped after {self.timeout:g} s"
             elif _rss_mb(proc.pid) > self.mem_mb:
@@ -609,12 +617,13 @@ def run_model(
     timeout: float = TIMEOUT_S,
     mem_mb: int = MEM_MB,
     trusted: bool | None = None,
+    stop: Callable[[], bool] = lambda: False,
 ) -> ModelResult:
     """Run the active sheet's model to completion and write its results as one undo step.
 
     Raises :class:`ModelError` before anything is written if the model is
     untrusted, invalid, fails, or writes a value its data item cannot take.
     """
-    job = ModelJob(g, timeout=timeout, mem_mb=mem_mb, trusted=trusted)
+    job = ModelJob(g, timeout=timeout, mem_mb=mem_mb, trusted=trusted, stop=stop)
     job.run()
     return job.apply(g, undo)

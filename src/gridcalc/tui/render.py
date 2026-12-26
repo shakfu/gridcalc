@@ -104,8 +104,13 @@ def mode_color(mode: str) -> int:
     return CP_MODE_ENTRY
 
 
+def cols() -> int:
+    """The columns the grid may use: the screen, less the agent panel."""
+    return max(1, curses.COLS - (_state.ask.width() if _state.ask else 0))
+
+
 def vcols(g: Grid) -> int:
-    v = (curses.COLS - GW) // g.cw
+    v = (cols() - GW) // g.cw
     return max(v, 1)
 
 
@@ -214,11 +219,11 @@ def draw(
     here = model_cells.get((g.cc, g.cr))
     if here:
         status += f"  [{here}]"
-    stdscr.addnstr(0, 0, status, curses.COLS - 1)
+    stdscr.addnstr(0, 0, status, cols() - 1)
     stdscr.attroff(curses.color_pair(CP_CHROME) | curses.A_BOLD)
     if not sandbox.SANDBOX_ENABLED:
         banner = " SANDBOX OFF "
-        x = max(0, curses.COLS - len(banner) - 1)
+        x = max(0, cols() - len(banner) - 1)
         stdscr.attron(curses.color_pair(CP_ERROR) | curses.A_BOLD | curses.A_REVERSE)
         stdscr.addnstr(0, x, banner, len(banner))
         stdscr.attroff(curses.color_pair(CP_ERROR) | curses.A_BOLD | curses.A_REVERSE)
@@ -228,7 +233,7 @@ def draw(
     if search_info:
         right_label = f"{search_info}  {right_label}"
     stdscr.attron(curses.color_pair(mode_color(mode)) | curses.A_BOLD)
-    mode_x = curses.COLS - len(right_label) - 1
+    mode_x = cols() - len(right_label) - 1
     if mode_x > 0:
         stdscr.addnstr(0, mode_x, right_label, len(right_label))
     stdscr.attroff(curses.color_pair(mode_color(mode)) | curses.A_BOLD)
@@ -237,9 +242,9 @@ def draw(
     stdscr.move(1, 0)
     stdscr.clrtoeol()
     if mode:
-        stdscr.addnstr(1, 0, f"{buf}_", curses.COLS - 1)
+        stdscr.addnstr(1, 0, f"{buf}_", cols() - 1)
     elif cur and cur.type != EMPTY:
-        stdscr.addnstr(1, 0, f"  {cur.text}", curses.COLS - 1)
+        stdscr.addnstr(1, 0, f"  {cur.text}", cols() - 1)
 
     # Column headers
     stdscr.attron(curses.color_pair(CP_CHROME) | curses.A_BOLD)
@@ -250,9 +255,9 @@ def draw(
         if c >= NCOL:
             break
         x = GW + ci * g.cw
-        if x < curses.COLS:
+        if x < cols():
             hdr = f"{col_name(c):>{g.cw}}"
-            stdscr.addnstr(2, x, hdr, min(g.cw, curses.COLS - x))
+            stdscr.addnstr(2, x, hdr, min(g.cw, cols() - x))
     stdscr.attroff(curses.color_pair(CP_CHROME) | curses.A_BOLD)
 
     # Grid
@@ -269,7 +274,7 @@ def draw(
         stdscr.clrtoeol()
         stdscr.attron(curses.color_pair(CP_GUTTER) | curses.A_BOLD)
         gutter = f"{row + 1:>{GW - 1}} "
-        stdscr.addnstr(y, 0, gutter, min(GW, curses.COLS))
+        stdscr.addnstr(y, 0, gutter, min(GW, cols()))
         stdscr.attroff(curses.color_pair(CP_GUTTER) | curses.A_BOLD)
 
         for ci in range(lc + fc):
@@ -323,10 +328,10 @@ def draw(
                 attr = style
 
             x = GW + ci * g.cw
-            if x < curses.COLS:
+            if x < cols():
                 if attr:
                     stdscr.attron(attr)
-                stdscr.addnstr(y, x, fb, min(g.cw, curses.COLS - x))
+                stdscr.addnstr(y, x, fb, min(g.cw, cols() - x))
                 if attr:
                     stdscr.attroff(attr)
 
@@ -340,6 +345,8 @@ def draw(
         _paint_label_overflow(stdscr, g, row, y, lc, fc, sel)
 
     _draw_sheet_tabs(stdscr, g)
+    if _state.ask is not None:
+        _state.ask.draw(stdscr)  # last, since `clrtoeol` above reaches into it
 
 
 def _draw_sheet_tabs(stdscr: curses.window, g: Grid) -> None:
@@ -363,7 +370,7 @@ def _draw_sheet_tabs(stdscr: curses.window, g: Grid) -> None:
     active = g.active
     labels = [f" {s.name} " for s in g.sheets]
     counter = f" {active + 1}/{n} "
-    avail = max(0, curses.COLS - 1 - len(counter))
+    avail = max(0, cols() - 1 - len(counter))
 
     # Scroll: advance the first drawn tab until the active tab fits in `avail`.
     start = 0
@@ -379,7 +386,7 @@ def _draw_sheet_tabs(stdscr: curses.window, g: Grid) -> None:
         stdscr.addnstr(y, x, lab, len(lab), base | (curses.A_REVERSE if i == active else 0))
         x += len(lab)
 
-    cx = curses.COLS - 1 - len(counter)
+    cx = cols() - 1 - len(counter)
     if cx >= x:
         stdscr.addnstr(y, cx, counter, len(counter), base)
 
@@ -439,9 +446,9 @@ def _paint_label_overflow(
         # painting -- pass 1 already painted the first cw chars in the
         # label's own cell, with whatever attributes it had.
         x_overflow = GW + (ci + 1) * g.cw
-        if x_overflow >= curses.COLS:
+        if x_overflow >= cols():
             continue
-        avail = min(paint_cells * g.cw, curses.COLS - GW - ci * g.cw) - g.cw
+        avail = min(paint_cells * g.cw, cols() - GW - ci * g.cw) - g.cw
         if avail <= 0:
             continue
         overflow_text = text[g.cw : g.cw + avail]

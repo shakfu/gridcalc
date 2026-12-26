@@ -4,7 +4,7 @@ Two options:
 
 ```sh
 pip install gridcalc            # core: zero third-party runtime deps
-pip install 'gridcalc[extras]'  # adds numpy, pandas, pygments
+pip install 'gridcalc[extras]'  # adds numpy, pandas, pygments, openai, anthropic
 ```
 
 Or with [uv](https://docs.astral.sh/uv/): `uv tool install 'gridcalc[extras]'`.
@@ -28,6 +28,8 @@ One bundle rather than several, because the features overlap. It enables, all at
 - `pd.DataFrame(...)`, the `:pd load`/`:pd save` commands, and DataFrame cell display.
 
 - Pygments syntax highlighting in the load-time trust prompt.
+
+- The `openai` and `anthropic` providers of the [agent panel](guide/ask.md#set-up). OpenRouter, local servers and ACP agents need no package.
 
 ## The `[web]` extra
 

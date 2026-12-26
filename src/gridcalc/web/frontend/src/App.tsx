@@ -14,10 +14,12 @@ import { ConfirmDialog, type ConfirmRequest } from './components/ConfirmDialog'
 import { FindBar } from './components/FindBar'
 import { CommandPalette } from './components/CommandPalette'
 import { ModelPanel } from './components/ModelPanel'
+import { AskPanel } from './components/AskPanel'
 import { DataItemsDialog } from './components/DataItemsDialog'
 import { buildRegistry } from './lib/registry'
 import { Grid, type GridHandle } from './components/Grid'
 import { useAgent } from './hooks/useAgent'
+import { useAsk } from './hooks/useAsk'
 import { useWorkbook } from './hooks/useWorkbook'
 import type { CellAnnotation, Selection, SheetView } from './lib/grid'
 import type { ModelBox, SharedCommand } from './bridge/types'
@@ -57,7 +59,15 @@ export function App() {
     [],
   )
   const wb = useWorkbook({ confirm, onMutate: clearAnnotations })
-  const agent = useAgent({ loads: wb.loads, onEdit: wb.changedOutside, fail: wb.fail })
+  const [askOpen, setAskOpen] = useState(false)
+  const ask = useAsk({ open: askOpen, loads: wb.loads, fail: wb.fail })
+  const agent = useAgent({
+    loads: wb.loads,
+    asking: ask.running,
+    turns: ask.sent,
+    onEdit: wb.changedOutside,
+    fail: wb.fail,
+  })
   const onConflict = useCallback(
     (ref: string, now: string) =>
       confirm({
@@ -237,6 +247,7 @@ export function App() {
         openAbout: () => setAboutOpen(true),
         openModel: () => setModelOpen(true),
         openItems: () => setItemsOpen(true),
+        openAsk: () => setAskOpen(true),
         toggleShowModel: () => setShowModel((v) => !v),
         addSheet: () => openSheetDialog('add'),
         renameSheet: () => openSheetDialog('rename'),
@@ -345,6 +356,7 @@ export function App() {
         onFind={() => setFindOpen(true)}
         onModel={() => setModelOpen(true)}
         onItems={() => setItemsOpen(true)}
+        onAsk={() => setAskOpen(true)}
         onShowModel={() => setShowModel((v) => !v)}
         showModel={showModel}
       />
@@ -373,7 +385,7 @@ export function App() {
             annotations={marks}
             modelBoxes={modelBoxes}
             onError={wb.fail}
-            onConflict={agent.access === 'edit' ? onConflict : undefined}
+            onConflict={agent.access === 'edit' || ask.running ? onConflict : undefined}
             onMutate={wb.markDirty}
             initialView={sheetViews.current.get(viewKey) ?? null}
             onViewChange={(v) => sheetViews.current.set(viewKey, v)}
@@ -394,6 +406,16 @@ export function App() {
             onEdited={wb.markDirty}
             notify={wb.notify}
             fail={wb.fail}
+          />
+        )}
+        {askOpen && wb.ready && (
+          <AskPanel
+            ask={ask}
+            selected={selection ? `${sheetName}!${selection.ref}` : ''}
+            onClose={() => {
+              setAskOpen(false)
+              grid.current?.focus()
+            }}
           />
         )}
       </main>

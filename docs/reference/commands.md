@@ -7,6 +7,7 @@ Edit          :b   :clear   :dr   :dc   :ir   :ic   :m   :r
               undo/redo: u / Ctrl-R   (aliases: Ctrl-Z / Ctrl-Y)
               :recalc (or !) recompute every formula
 Format        :f <spec>   :gf <spec>   :width <n>   Ctrl-B / Ctrl-U
+              :colwidth [characters]  (desktop app and xlsx; alone, fits the contents)
 Search        /pattern   n   N
 Sheets        :sheets (picker)   :sheet [name|N|add|del|rename|move]
 Names         :name <n> [range]   :names   :unname <n>
@@ -20,6 +21,7 @@ Optimization  :opt   :opt def   :opt run   :opt sens   :opt sweep
 Models        :item <n>[index, index] [missing=v] [output]   :items   :unitem <n>
               :item <n> table=<t> [keys=a,b] [value=c or column=c] [missing=v] [output]
               :model (edit in $EDITOR)   :model backend [builtin|pulp|pyomo|gmpl|cpsat|minizinc]   :solve   :cancel   :showmodel
+Agent         :ask [message]   :provider [name] [model]   :cancel
 View          :view   E   :title <v|h|b|n>  (aliases :tv/:th/:tb/:tn)
 Help          :help [command]   Tab completes on the : line
 ```
@@ -32,6 +34,7 @@ Tab on the `:` line completes the word under the cursor:
 - `save`/`load` after `:csv`, `:xlsx` and `:pd`, then a file path;
 - a file path after `:w`, `:wq` and `:o`;
 - a subcommand or sheet name after `:sheet`, a subcommand or model name after `:opt`;
+- a name after `:provider`, then one of its models, which the provider is asked for the first time;
 - a format letter after `:f`, a named range after `:unname`, and the choices of `:gf`, `:mode`, `:sort` and `:title`.
 
 A unique match is filled in. Several matches fill in their common prefix; if that adds nothing, they are listed above the `:` line. Names containing spaces cannot be completed, because arguments are split on spaces.
@@ -49,6 +52,8 @@ Details by area:
 - [Formula modes](../guide/modes.md) -- `:mode`
 
 - [Cross-tab models](../guide/models.md) -- `:item`, `:items`, `:unitem`, `:model`, `:solve`, `:cancel`, `:showmodel`
+
+- [Ask an agent](../guide/ask.md) -- `:ask`, `:provider`, `:cancel`
 
 - [Import and export](../guide/import-export.md) -- `:csv`, `:xlsx`, `:pd`
 

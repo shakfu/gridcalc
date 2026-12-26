@@ -62,6 +62,7 @@ function renderMenu(over: Partial<Parameters<typeof MenuBar>[0]> = {}) {
     onFind: vi.fn(),
     onModel: vi.fn(),
     onItems: vi.fn(),
+    onAsk: vi.fn(),
     onShowModel: vi.fn(),
     showModel: false,
     ...over,

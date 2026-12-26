@@ -109,6 +109,13 @@ export const bridge: PywebviewApi = {
   // Not queued: an agent's question must reach the user while another call runs.
   agent_status: () => api().agent_status(),
   answer_agent: (question, allow) => api().answer_agent(question, allow),
+  // Not queued, so Stop works while another call runs.
+  ask_status: (ask, have) => api().ask_status(ask, have),
+  // Not queued: it waits for the provider's server.
+  ask_models: (provider) => api().ask_models(provider),
+  ask_stop: () => api().ask_stop(),
+  ask_send: queued((text, selected) => api().ask_send(text, selected)),
+  ask_new: queued((provider, model) => api().ask_new(provider, model)),
   clear_range: queued((r0, c0, r1, c1) => api().clear_range(r0, c0, r1, c1)),
   set_format: queued((r0, c0, r1, c1, spec) => api().set_format(r0, c0, r1, c1, spec)),
   set_global_format: queued((fmt) => api().set_global_format(fmt)),

@@ -93,7 +93,7 @@ After the run, each key of the item's index is written with its variable's value
 
 **Data > Show Model** outlines each data item and labels it, such as `costs[Warehouses,Bars]`. A dashed outline marks an item with a problem; hover for the reason.
 
-The PuLP subset: `LpProblem`, `LpVariable` (with `.dicts`), `lpSum`, `value`, `LpStatus`, and the sense, category and status constants. Anything else raises `PulpError` naming it. It follows PuLP 2 and 3; PuLP 4 is a different API. A model may import `pulp`, `math`, and the modules the [sandbox](../security-plan.md) marks safe.
+The PuLP subset: `LpProblem`, `LpVariable` (with `.dicts`), `lpSum`, `value`, `LpStatus`, and the sense, category and status constants. Anything else raises `PulpError` naming it. It follows PuLP 2 and 3; PuLP 4 is a different API. A model may import `pulp`, `math`, and the modules the [sandbox](security.md) marks safe.
 
 The builtin backend also takes a quadratic objective: `prob += lpSum((Y[p] - a * X[p] - b) ** 2 for p in P)` fits a least-squares line. This goes beyond PuLP, which refuses a product of variables, so such a model does not run under the pulp backend. HiGHS solves it when it is convex (concave when maximising), with linear constraints and no integer variables; anything else is refused with the reason. A QP solve reports no `pi` or `dj`.
 

@@ -16,9 +16,10 @@ import subprocess
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from .. import commands as shared
+from ..config import AGENT_PROVIDERS
 from ..engine import (
     FORMULA,
     MAXCODE,
@@ -43,6 +44,12 @@ from .render import CP_CHROME, CP_CURSOR, CP_ERROR, CP_GUTTER, CP_LOCKED, draw
 from .solve import cmd_goal, cmd_opt
 from .undo import UndoManager
 from .widgets import _line_input, pager, prompt_filename, select_from_list, show_error
+
+if TYPE_CHECKING:
+    from .ask import Panel
+
+# Selection passed through to commands that act on it; most ignore it.
+_Sel = tuple[int, int, int, int] | None
 
 
 def _arrow_move(g: Grid, ch: int) -> None:
@@ -376,7 +383,9 @@ def cmd_model(stdscr: curses.window, g: Grid, undo: UndoManager, args: str = "")
         return False
     if parts:
         show_error(
-            stdscr, "usage: :model  or  :model backend [builtin|pulp|pyomo|gmpl|cpsat|minizinc]"
+            stdscr,
+            "usage: :model  or  :model backend [builtin|pulp|pyomo|gmpl|cpsat|minizinc]"
+            "  (:provider sets the AI model)",
         )
         return False
     # The suffix picks the editor's highlighting: GMPL is a `.mod` file.
@@ -431,6 +440,9 @@ def cmd_solve(stdscr: curses.window, g: Grid, undo: UndoManager) -> bool:
 
 def cmd_cancel(stdscr: curses.window) -> bool:
     if _state.solve is None:
+        if _state.ask is not None and _state.ask.running:
+            _state.ask.session.stop()
+            return False
         show_error(stdscr, "no model is running")
         return False
     _state.solve.job.cancel()
@@ -463,6 +475,42 @@ def solve_indicator() -> str:
     lines = run.job.output()[-500:].splitlines()
     last = lines[-1].strip()[:40] if lines else ""
     return f"SOLVING {run.elapsed()}s :cancel" + (f"  {last}" if last else "")
+
+
+def cmd_ask(stdscr: curses.window, g: Grid, undo: UndoManager, args: str, sel: _Sel) -> bool:
+    """Open the agent panel, or return to it, with ``args`` as the message."""
+    _agent_panel(g, undo).focus(stdscr, args, sel)
+    return False
+
+
+def cmd_provider(stdscr: curses.window, g: Grid, undo: UndoManager, args: str, sel: _Sel) -> bool:
+    """Choose who answers `:ask`, and show the panel, which says where messages go."""
+    provider, *model = args.split() or [""]
+    if len(model) > 1:
+        show_error(stdscr, "usage: :provider [name] [model]")
+        return False
+    if provider and provider not in AGENT_PROVIDERS:
+        show_error(stdscr, f"provider must be one of {', '.join(AGENT_PROVIDERS)}")
+        return False
+    panel = _agent_panel(g, undo)
+    if provider:
+        panel.choose(provider, None if not model else "" if model[0] == "default" else model[0])
+    panel.focus(stdscr, "", sel)
+    return False
+
+
+def _agent_panel(g: Grid, undo: UndoManager) -> Panel:
+    from .ask import Panel
+
+    if _state.ask is None:
+        _state.ask = Panel(g, undo, _state._cfg)
+    return cast("Panel", _state.ask)
+
+
+def end_ask() -> None:
+    """End the conversation, because another workbook was opened."""
+    if _state.ask is not None:
+        _state.ask.new()
 
 
 def cmd_showmodel(stdscr: curses.window, g: Grid) -> bool:
@@ -639,6 +687,7 @@ def cmd_open(stdscr: curses.window, g: Grid, undo: UndoManager, args: str) -> bo
         return False
     g.dirty = 0
     undo.clear()
+    end_ask()
     show_load_warnings(stdscr, g)
     return False
 
@@ -1116,6 +1165,7 @@ def _io_command(
                 g.dirty = 1
             if opens:
                 undo.clear()
+                end_ask()
                 show_load_warnings(stdscr, g)
         else:
             if clear_on_load:
@@ -1289,10 +1339,6 @@ def _run_shared(
     return False
 
 
-# Selection passed through to commands that act on it; most ignore it.
-_Sel = tuple[int, int, int, int] | None
-
-
 @dataclass(frozen=True)
 class ViewCommand:
     """A command whose body is terminal interaction, so it is not in the
@@ -1375,7 +1421,7 @@ VIEW_COMMANDS: tuple[ViewCommand, ...] = (
     ViewCommand(
         "cancel",
         "Model",
-        "Stop the running model; nothing is written",
+        "Stop the running model, or the agent",
         ":cancel",
         lambda s, g, u, a, sel: cmd_cancel(s),
     ),
@@ -1473,6 +1519,20 @@ VIEW_COMMANDS: tuple[ViewCommand, ...] = (
         ":view",
         lambda s, g, u, a, sel: cmd_view(s, g),
         aliases=("v",),
+    ),
+    ViewCommand(
+        "ask",
+        "View",
+        "Ask an AI agent to read or edit this workbook, in a panel",
+        ":ask [message]",
+        lambda s, g, u, a, sel: cmd_ask(s, g, u, a, sel),
+    ),
+    ViewCommand(
+        "provider",
+        "View",
+        "Choose the agent's provider and its AI model, for later sessions too",
+        ":provider [name] [model | default]",
+        lambda s, g, u, a, sel: cmd_provider(s, g, u, a, sel),
     ),
     ViewCommand(
         "help",

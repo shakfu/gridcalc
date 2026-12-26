@@ -12,6 +12,12 @@ def _name(g: Grid, name: str, c1: int, r1: int, c2: int, r2: int) -> None:
     g.names.append(NamedRange(name=name, c1=c1, r1=r1, c2=c2, r2=r2, sheet=g._active.name))
 
 
+@pytest.fixture(autouse=True)
+def _own_state(tmp_path_factory, monkeypatch) -> None:
+    """Keep the agent panel's saved choice apart from the user's, and from other tests."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("state")))
+
+
 @pytest.fixture
 def beer() -> Grid:
     """SolverStudio's transportation example (TransportationData.png), same cells."""

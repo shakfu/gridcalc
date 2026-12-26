@@ -16,11 +16,13 @@ import contextlib
 import hashlib
 import json
 import os
+import secrets
 import stat
 import sys
 import tempfile
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from multiprocessing.connection import Client, Connection, Listener
 from pathlib import Path
@@ -32,6 +34,7 @@ from .loader import load_workbook, save_workbook
 from .mcptools import (
     _SNAPSHOTS,
     MAX_LISTED,
+    STYLE,
     Snapshot,
     Tool,
     ToolError,
@@ -42,18 +45,20 @@ from .mcptools import (
 from .sandbox import MODULE_ALIASES, LoadPolicy, _parse_requirement
 from .undo import UndoEntry, UndoManager
 
+ANSWER_S = 120.0  # how long a model waits for the user to allow it
+
 ACCESS = ("off", "read", "edit")
 _OPEN = Path("@open")
 _FILE_ONLY = ("create_workbook", "check_workbook")
 _FILE_ARGS = ("path", "save_as", "allow_loss")
 
 INSTRUCTIONS = (
-    "These tools read and edit the workbook the user has open in the gridcalc desktop app, "
+    "These tools read and edit the workbook the user has open in gridcalc, "
     "including unsaved changes. Start with describe_workbook. Every result carries the workbook's "
     "revision. An edit must name the revision it is based on; if the workbook has changed since, "
     "the edit is refused and the changed cells are listed, so check them before editing again. "
     "The user sees each edit at once and can undo it. Only the user can save. If a call says "
-    "access is off, ask the user to turn it on."
+    "access is off, ask the user to turn it on." + STYLE
 )
 NOT_SHARED = (
     "no workbook is shared: ask the user to open it in gridcalc-web and set Agent access "
@@ -70,6 +75,71 @@ class Host(Protocol):
 
     def _touch(self) -> dict[str, Any]: ...
     def _revision(self) -> str: ...
+
+
+class Tools(Protocol):
+    """What `Share` serves: a `LiveWorkspace`, or a wrapper around one."""
+
+    tools: dict[str, Tool]
+    instructions: str
+
+    def call(self, name: str, args: dict[str, Any]) -> str: ...
+
+
+class Approval:
+    """One question at a time from an agent's thread, answered on the user's."""
+
+    def __init__(self, stopped: Callable[[], bool] = lambda: False) -> None:
+        """``stopped`` is polled; once true, the answer is no."""
+        self._stopped = stopped
+        # id, title, note and text; for a model also its sheet and backend
+        self.question: dict[str, Any] | None = None
+        self._answered = threading.Event()
+        self._allowed = False
+        self._asking = threading.Lock()
+
+    def ask(self, sheet: str, backend: str, text: str) -> bool:
+        """Show the user a model to run, and wait. No answer in time is a no."""
+        return self.put(
+            "Let the agent run this model?",
+            f"The model on {sheet} ({backend}) is code. It runs in a separate, limited process. "
+            "Check that its constraints match your problem: a missing one still gives a result.",
+            text,
+            sheet=sheet,
+            backend=backend,
+        )
+
+    def put(self, title: str, note: str, text: str, **more: str) -> bool:
+        """Ask the user to allow what ``text`` shows, and wait. No answer in time is a no."""
+        with self._asking:
+            self._answered.clear()
+            self._allowed = False
+            self.question = {
+                "id": secrets.randbits(31),
+                "title": title,
+                "note": note,
+                "text": text,
+                **more,
+            }
+            deadline = time.monotonic() + ANSWER_S
+            while not self._answered.wait(0.1):
+                if self._stopped() or time.monotonic() > deadline:
+                    break
+            self.question = None
+            return self._allowed
+
+    def answer(self, question: int, allow: bool) -> None:
+        """Answer the pending question, if ``question`` is its id."""
+        q = self.question
+        if q is not None and q["id"] == question:
+            self._allowed = allow
+            self.question = None
+            self._answered.set()
+
+    def refuse(self) -> None:
+        """Answer no to the pending question, if any."""
+        if (q := self.question) is not None:
+            self.answer(q["id"], False)
 
 
 class LiveWorkspace(Workspace):
@@ -90,12 +160,39 @@ class LiveWorkspace(Workspace):
         self._calls = threading.Lock()  # the caches below serve one call at a time
         self._tool = ""
         self._last: tuple[UndoEntry, str] | None = None  # the agent's last edit, and its result
+        self._turn: list[UndoEntry] | None = None  # this turn's undo steps, at most two
+        self.stopped: Callable[[], bool] = lambda: False  # polled while a model runs
 
     def reset(self) -> None:
         """Forget the workbook, because another one was opened."""
         self.access = "off"
         self._approved.clear()
         self._last = None
+
+    @contextlib.contextmanager
+    def turn(self) -> Iterator[None]:
+        """Make the edits inside one undo step, except where the user edited in between."""
+        self._turn = []
+        try:
+            yield
+        finally:
+            if self.host is not None:
+                with self.host._lock:
+                    self._join_steps(self.host._undo.undo_stack)
+            self._turn = None
+
+    def _join_steps(self, stack: list[UndoEntry]) -> None:
+        """Drop the turn's second step if it directly follows the first.
+
+        Each is a snapshot of the whole workbook, so the first alone undoes both.
+        """
+        steps = [e for e in self._turn or () if e in stack]
+        if len(steps) == 2 and stack.index(steps[1]) == stack.index(steps[0]) + 1:
+            stack.remove(steps[1])
+            if self._last is not None and self._last[0] is steps[1]:
+                self._last = (steps[0], self._last[1])
+            steps.pop()
+        self._turn = steps[-1:]
 
     def call(self, name: str, args: dict[str, Any]) -> str:
         tool = self.tools.get(name)
@@ -160,6 +257,7 @@ class LiveWorkspace(Workspace):
                 trusted = g.python_trusted and not g.withheld_code
                 policy = LoadPolicy.trust_all(_loaded(g)) if trusted else LoadPolicy.formulas_only()
             book = Book(load_workbook(name, policy))
+        book.stop = lambda: self.stopped()
         book.grid.python_trusted = trusted
         self._books[_OPEN] = (rev, book)
         return book, rev
@@ -182,6 +280,7 @@ class LiveWorkspace(Workspace):
             g, rev = host._g, host._revision()
             if rev == base:
                 before, old = _cell_errors(g), _snapshot(g)
+                changes = g.changes
                 host._undo.save_grid(g)
                 entry = host._undo.undo_stack[-1]
                 active = g._active
@@ -192,12 +291,17 @@ class LiveWorkspace(Workspace):
                     now = _cell_errors(g)
                 except BaseException:
                     host._undo.rollback(g)
+                    g.changes = changes  # as it was, so the agent's revision still holds
                     raise
                 g.active = next((i for i, s in enumerate(g.sheets) if s is active), 0)
                 host._touch()
                 after = host._revision()
                 self._keep(after, new)
                 self._last = (entry, after)
+                if self._turn is not None:
+                    # The latest stays apart until the next, so `undo_edit` can take it back.
+                    self._join_steps(host._undo.undo_stack)
+                    self._turn.append(entry)
                 if old is not None and new is not None:
                     text = {k: v[0] or v[1] for k, v in new.items()}
                     was = {k: v[0] or v[1] for k, v in old.items()}
@@ -265,11 +369,11 @@ def _directory() -> Path:
     return Path(os.environ.get("GRIDCALC_LIVE_DIR") or Path.home() / ".gridcalc")
 
 
-def _address() -> str:
+def _address(where: Path | None = None) -> str:
     """The socket's path, in a directory no other user can open. Raises ``OSError``."""
     if sys.platform == "win32":
         raise OSError("agent access to the open workbook is not available on Windows yet")
-    where = _directory()
+    where = where or _directory()
     where.mkdir(mode=0o700, parents=True, exist_ok=True)
     st = where.lstat()
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
@@ -289,9 +393,10 @@ def _ask(message: dict[str, Any], timeout: float | None = None) -> dict[str, Any
 class Share:
     """Serves a `LiveWorkspace` to `Relay` until closed."""
 
-    def __init__(self, workspace: LiveWorkspace) -> None:
+    def __init__(self, workspace: Tools, where: Path | None = None) -> None:
+        """``where`` is a private directory for the socket, by default the one all apps share."""
         self.workspace = workspace
-        address = _address()
+        address = _address(where)
         if os.path.exists(address):
             with contextlib.suppress(OSError, EOFError, ValueError):
                 if _ask({"ping": True}, 3.0).get("ok"):

@@ -28,6 +28,15 @@ sandbox = false
 # Blocked (always): os, sys, subprocess, shutil, pathlib, socket, pickle, etc.
 # allowed_modules = ["numpy", "matplotlib"]
 
+# The agent panel's agent. Read only from the user config. "openrouter", "openai"
+# and "anthropic" take their key from OPENROUTER_API_KEY and so on; the last two
+# need gridcalc[extras]. "local" is any OpenAI-compatible
+# server. "acp" runs an agent you have, which keeps its own tools.
+# agent_provider = "openrouter"
+# agent_model = "anthropic/claude-haiku-5.5"
+# agent_url = "http://localhost:8080/v1"  # for "local"
+# agent_command = "opencode acp"          # for "acp"
+
 # ---------------------------------------------------------------------------
 # Keybindings
 # ---------------------------------------------------------------------------

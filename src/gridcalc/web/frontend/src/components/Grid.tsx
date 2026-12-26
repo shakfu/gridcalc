@@ -347,20 +347,20 @@ export function Grid({
   )
 
   // Column widths are per-sheet workbook state, so they are fetched here
-  // rather than passed down: the app remounts this component per sheet, which
-  // makes mount exactly the moment the right set is known.
+  // rather than passed down. The app remounts this component per sheet; a
+  // command, an undo or an agent can also change them, hence `revision`.
   useEffect(() => {
     let alive = true
     void guard('column widths', () => bridge.col_widths()).then((r) => {
       if (!alive || !r) return
       const m = new Map<number, number>()
       for (const [c, w] of Object.entries(r.widths)) m.set(Number(c), w)
-      if (m.size) setColWidths(m)
+      setColWidths(m)
     })
     return () => {
       alive = false
     }
-  }, [guard])
+  }, [guard, revision])
 
   useEffect(() => {
     if (editing) return

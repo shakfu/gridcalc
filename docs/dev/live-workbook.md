@@ -47,7 +47,7 @@ The revision is a counter with a random session prefix, raised on every change b
 
 ## Undo
 
-Each tool call that edits is one undo step. An earlier idea was one step per agent turn, but MCP does not tell a server when a turn starts or ends. A chat panel would know, and could group steps then.
+Each tool call that edits is one undo step. An earlier idea was one step per agent turn, but MCP does not tell a server when a turn starts or ends. An agent panel would know, and could group steps then.
 
 - `undo_edit` undoes only the agent's own last edit, and only if nothing has changed since.
 - `UndoManager.save_grid` must also save every sheet's model. `edit_model` changes names, data items and a model together, and today no single entry covers all three.
@@ -92,4 +92,3 @@ Done when (all checked 2026-12-25):
 
 - Named pipe permissions on Windows. The pipe may need a key file as well.
 - That agents cope with tools that fail until the user turns sharing on.
-- That a chat panel over ACP can pass `gridcalc-mcp --app` to its agent as an MCP server. This is from memory, not checked against the specification.

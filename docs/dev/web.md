@@ -1,6 +1,6 @@
 # Maturing the web frontend: spike -> product
 
-Status: analysis / proposal. The web frontend (`gridcalc.web`) is an experimental spike (`docs/gui.md`); this doc lays out what "product" would actually require, the decisions that gate it, and a phased path. It is a plan to argue with, not a committed roadmap.
+Status: analysis / proposal. The web frontend (`gridcalc.web`) is an experimental spike (`docs/dev/gui.md`); this doc lays out what "product" would actually require, the decisions that gate it, and a phased path. It is a plan to argue with, not a committed roadmap.
 
 ## What has since landed
 
@@ -24,7 +24,7 @@ The body below is unchanged from when it was written; this section records where
 
 "Polished product" is underspecified, and the ambiguity is not cosmetic -- it changes almost every downstream decision. Two forks dominate:
 
-- **Audience / deployment.** A single-user *desktop* app (pywebview shell, engine in-process) and a *shareable, multi-user web* app are different products with different security models, packaging, and persistence stories. `docs/gui.md` already flagged this as an open question; it must be closed before "product" means anything. **Recommendation: commit to single-user desktop.** It is what the pywebview choice already implies (no server, no port, in-process `js_api`), it sidesteps the multi-tenant security problem (Section 5a), and it matches a spreadsheet-optimization tool used by one analyst at a time. The multi-user web path is a *different* product; defer it explicitly rather than drift toward it.
+- **Audience / deployment.** A single-user *desktop* app (pywebview shell, engine in-process) and a *shareable, multi-user web* app are different products with different security models, packaging, and persistence stories. `docs/dev/gui.md` already flagged this as an open question; it must be closed before "product" means anything. **Recommendation: commit to single-user desktop.** It is what the pywebview choice already implies (no server, no port, in-process `js_api`), it sidesteps the multi-tenant security problem (Section 5a), and it matches a spreadsheet-optimization tool used by one analyst at a time. The multi-user web path is a *different* product; defer it explicitly rather than drift toward it.
 
 - **Scope: TUI parity vs deliberately narrower.** The reflex is "make the web view do everything the TUI does." Challenge it. gridcalc's stated differentiator (`TODO.md`) is *optimization with spreadsheet semantics* -- `:opt`/`:goal` over a live grid -- not commodity spreadsheet editing that Excel already owns. The web `Api` today exposes **none** of the optimization surface. So the highest-value gap is not prettier cell editing; it is bringing the differentiator to the GUI. A "polished" web gridcalc that can edit cells and draw bar charts but cannot run `:opt` is a *worse* gridcalc than the terminal one.
 
@@ -101,7 +101,7 @@ The spike is safe precisely because it does nothing: `formulas_only()` never sto
 
 **Recommendation:** ship P0/P1 as formulas-only (option 1), then add option 2's consent flow as an explicit, well-labelled feature -- not silently. Never wire `load_code=True` without a trust dialog. This is the one area where "polish" means *restraint*, not features.
 
-**Correction.** Formulas-only is not a code-free load: PYTHON-mode formulas are still `eval()`ed at load, with no prompt. Option 1 is not "honestly safe". See "Known gaps" in `docs/security-plan.md`.
+**Correction.** Formulas-only is not a code-free load: PYTHON-mode formulas are still `eval()`ed at load, with no prompt. Option 1 is not "honestly safe". See "Known gaps" in `docs/dev/security-plan.md`.
 
 ### 5b. Distribution / packaging
 
@@ -135,7 +135,7 @@ Product table stakes the spike lacks: a menu/command surface (open, save, save-a
 
 - **Perf at scale.** Virtualized DOM is fine; the cost is `viewport()` round-trips per scroll frame across the bridge. Profile with a full sheet and fast scroll; batch/debounce if the bridge is the bottleneck.
 
-- **The reason web was chosen was IME/CJK + accessibility** (`docs/gui.md`). That claim is still *unvalidated* in the actual pywebview window -- only asserted. A product must prove CJK/IME input and basic screen-reader/keyboard accessibility on each platform's real webview, or the central justification for the web bet is unconfirmed.
+- **The reason web was chosen was IME/CJK + accessibility** (`docs/dev/gui.md`). That claim is still *unvalidated* in the actual pywebview window -- only asserted. A product must prove CJK/IME input and basic screen-reader/keyboard accessibility on each platform's real webview, or the central justification for the web bet is unconfirmed.
 
 ## 6. Recommended path
 

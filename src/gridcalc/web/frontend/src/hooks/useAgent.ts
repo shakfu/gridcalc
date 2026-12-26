@@ -9,11 +9,17 @@ const OFF: AgentStatus = { access: 'off', edits: 0, message: '', sheet: '', cell
 // call the page without going through the window's own thread.
 export function useAgent({
   loads,
+  asking = false,
+  turns = 0,
   onEdit,
   fail,
 }: {
   // Opening a workbook turns access off on the Python side.
   loads: number
+  // The agent panel's agent is working. It edits whatever the access level.
+  asking?: boolean
+  // Turns the panel has started, as `asking` can miss a short one.
+  turns?: number
   onEdit: (message: string) => Promise<void>
   fail: (message: string) => void
 }) {
@@ -27,9 +33,15 @@ export function useAgent({
     setStatus(OFF)
   }, [loads])
 
-  const on = status.access !== 'off'
+  const on = status.access !== 'off' || asking
+  const wasAsking = useRef(false)
+  const seenTurns = useRef(turns)
   useEffect(() => {
-    if (!on) return
+    // One more poll after a turn ends, for its last edit.
+    const last = !on && (wasAsking.current || turns !== seenTurns.current)
+    wasAsking.current = asking
+    seenTurns.current = turns
+    if (!on && !last) return
     let alive = true
     let timer: ReturnType<typeof setTimeout>
     let failed = false
@@ -48,14 +60,14 @@ export function useAgent({
         if (alive && !failed) fail('could not read the agent status')
         failed = true
       }
-      if (alive) timer = setTimeout(() => void poll(), POLL_MS)
+      if (alive && on) timer = setTimeout(() => void poll(), POLL_MS)
     }
-    timer = setTimeout(() => void poll(), POLL_MS)
+    timer = setTimeout(() => void poll(), last ? 0 : POLL_MS)
     return () => {
       alive = false
       clearTimeout(timer)
     }
-  }, [on, loads, fail])
+  }, [on, asking, turns, loads, fail])
 
   const setAccess = useCallback(
     async (access: AgentAccess) => {

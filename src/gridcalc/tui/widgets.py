@@ -44,7 +44,8 @@ def _line_input(
     * ``maxlen`` -- cap the buffer length.
     * ``complete(buf)`` -- Tab completion: returns the new buffer and the
       candidates. When the buffer cannot grow and several candidates remain,
-      they are listed on row ``y - 1``.
+      they are listed on row ``y - 1``, as is the reason if it raises
+      ``ValueError``.
     """
     buf = initial
     while True:
@@ -60,11 +61,15 @@ def _line_input(
         if action == "delete_back" or ch in (curses.KEY_BACKSPACE, 127, 8):
             buf = buf[:-1]
         elif ch == 9 and complete is not None:
-            new, cands = complete(buf)
+            why = ""
+            try:
+                new, cands = complete(buf)
+            except ValueError as exc:
+                new, cands, why = buf, [], str(exc)
             if new != buf and (maxlen is None or len(new) <= maxlen):
                 buf = new
-            elif len(cands) > 1 and y > 0:
-                listing = "  ".join(cands)
+            elif (why or len(cands) > 1) and y > 0:
+                listing = why or "  ".join(cands)
                 if len(listing) > curses.COLS - 1:
                     listing = listing[: max(0, curses.COLS - 5)] + " ..."
                 stdscr.addnstr(y - 1, 0, listing, curses.COLS - 1)

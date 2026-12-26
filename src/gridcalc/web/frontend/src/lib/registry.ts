@@ -29,6 +29,7 @@ export interface RegistryDeps {
   openAbout: () => void
   openModel: () => void
   openItems: () => void
+  openAsk: () => void
   toggleShowModel: () => void
   addSheet: () => void
   renameSheet: () => void
@@ -159,6 +160,7 @@ export function buildRegistry(d: RegistryDeps): Command[] {
     { id: 'model.items', group: 'Model', title: 'Data items', run: d.openItems },
     { id: 'model.editor', group: 'Model', title: 'Model editor', run: d.openModel },
     { id: 'model.show', group: 'Model', title: 'Show / hide model', run: d.toggleShowModel },
+    { id: 'data.ask', group: 'Data', title: 'Ask an agent', run: d.openAsk },
 
     { id: 'help.about', group: 'Help', title: 'About gridcalc', run: d.openAbout },
   ]

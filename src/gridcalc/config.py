@@ -33,14 +33,25 @@ CONFIG_FILENAME = "gridcalc.toml"
 # Number formats a workbook default can take; the same set `:gf` accepts.
 FORMATS = "LRIGD$%*"
 
+# `gridcalc.agent.PROVIDERS`, and an agent the user already has.
+AGENT_PROVIDERS = ("openrouter", "openai", "anthropic", "local", "acp")
+
 # `sandbox = false` disables the trust prompt; `editor` is a command `:e` runs;
 # `module_facades = false` hands a workbook whole modules; `allowed_modules`
 # imports modules, pandas whole, into a new workbook.
-USER_ONLY_KEYS = ("sandbox", "editor", "module_facades", "allowed_modules")
-
-_KNOWN_KEYS = frozenset(
-    {"editor", "sandbox", "module_facades", "width", "format", "libs", "allowed_modules", "keys"}
+# `agent_*` say who receives the workbook text and the API key, or what program runs.
+USER_ONLY_KEYS = (
+    "sandbox",
+    "editor",
+    "module_facades",
+    "allowed_modules",
+    "agent_provider",
+    "agent_model",
+    "agent_url",
+    "agent_command",
 )
+
+_KNOWN_KEYS = frozenset({*USER_ONLY_KEYS, "width", "format", "libs", "keys"})
 
 
 @dataclass
@@ -52,6 +63,12 @@ class Config:
     format: str = ""
     libs: list[str] = field(default_factory=list)
     allowed_modules: list[str] = field(default_factory=list)
+    # The agent; an empty model or url is the provider's default. The
+    # command starts the agent of the "acp" provider.
+    agent_provider: str = "openrouter"
+    agent_model: str = ""
+    agent_url: str = ""
+    agent_command: str = ""
     # User keybinding overrides, parsed but not yet resolved against a
     # live curses runtime. Shape: ``{context: {action: [ParsedKey, ...]}}``.
     # An empty list for an action explicitly unbinds it. Only contexts
@@ -148,6 +165,22 @@ def _parse_config(data: dict[str, Any]) -> Config:
             cfg.warnings.append(
                 f"allowed_modules: expected list, got {type(data['allowed_modules']).__name__}"
             )
+
+    if "agent_provider" in data:
+        if data["agent_provider"] in AGENT_PROVIDERS:
+            cfg.agent_provider = data["agent_provider"]
+        else:
+            cfg.warnings.append(
+                f"agent_provider: expected one of {', '.join(AGENT_PROVIDERS)}, "
+                f"got {data['agent_provider']!r}"
+            )
+
+    for key in ("agent_model", "agent_url", "agent_command"):
+        if key in data:
+            if isinstance(data[key], str):
+                setattr(cfg, key, data[key])
+            else:
+                cfg.warnings.append(f"{key}: expected string, got {type(data[key]).__name__}")
 
     if "keys" in data:
         cfg.keys = _parse_keys_table(data["keys"], cfg.warnings)

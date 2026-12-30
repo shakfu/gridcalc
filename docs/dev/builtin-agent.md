@@ -19,7 +19,7 @@ The loop follows myra's, with these differences:
 - **Stop** shuts the socket down from another thread, so it does not wait for the server. Against OpenRouter it took 3 ms or less. On Windows a shutdown does not wake the reader, so the socket is closed as well. Only there: on macOS a close right after the shutdown can lose the wake-up.
 - **A failed or stopped turn keeps its finished tool calls** in the history. The workbook keeps their edits, so the agent must remember them.
 - **Several edits in one reply** may name the same revision. Each is moved to the revision the previous one made. An edit by the user in between is still refused.
-- **Dropped tool output** is left out of requests only; the history keeps it.
+- **Dropped tool output** is left out of requests only; the history keeps it. If the newest result alone is too long, it is replaced by a request to ask for less.
 - **A reply is capped at 32,000 tokens on OpenRouter**, which reserves credit for the most a reply can cost.
 
 ## Which models can use it
@@ -62,7 +62,7 @@ gridcalc is the client of [protocol version 1](https://agentclientprotocol.com).
 - **No file or terminal service is offered.** Both are optional, and the agent has its own.
 - **The agent's own tools are not limited.** opencode, and Claude in its `auto` and `default` modes, ran a shell command without a request reaching gridcalc. The panel therefore warns before the first message.
 - **Requests for permission** are shown, with "once" and "refuse" only: "always" would outlast the user's attention to one conversation. Requests for gridcalc's own tools are allowed, since each has its own check.
-- **gridcalc lists its tool calls from its own side.** opencode wraps MCP calls in a tool of another name.
+- **gridcalc lists its tool calls from its own side.** opencode wraps MCP calls in a tool, `execute`, that is hidden when it calls nothing else.
 - **Calls outside a running turn are refused**, so a stopped agent cannot go on editing.
 - **Stop** sends `session/cancel` and kills the process group after 5 s.
 

@@ -2,11 +2,25 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Agents can see formatting, change it in one call, and rename, delete and move sheets.** They were told to keep a sheet's own style but had no way to read it. `read_cells` takes `styles`, `run_command` takes a list of `commands`, and `edit_sheet` is new.
+
 ### Fixed
+
+- **An agent could write to the wrong sheet of the open workbook.** A cell named without a sheet was on the active one, and switching tabs does not change the revision an edit is checked against. With several sheets, an edit must now name its sheet. This over counting a tab switch as a change, which would refuse edits that are still right.
+
+- **A rate limit or one long result ended the agent's turn.** It now waits as long as the provider asks, up to two minutes, or retries for about one minute where it was 15 seconds. A result too long for the model's context is replaced by a request to ask for less.
+
+- **An agent with Read access could call the workbook's Python functions.** `evaluate` now refuses `py.` calls unless access is Edit.
+
+- **An edit refused over a changed name, format or model listed "0 cells changed".** It now says what kind of change it was.
 
 - **The documentation matches the code again.** The Python API page's example called a method that does not exist, and the function coverage page missed about 70 functions and listed limits since removed. Tests now run the Python examples and compare the function list with the evaluator.
 
 ### Changed
+
+- **Agents read a large open workbook faster**, from the workbook itself over a copy.
 
 - **macOS release wheels build in one job per architecture.** One job took 37-49 minutes for all 12.
 

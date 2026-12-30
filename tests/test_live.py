@@ -103,12 +103,21 @@ def test_the_copy_is_reused_until_the_workbook_changes(monkeypatch):
     loads = []
     real = live.load_workbook
     monkeypatch.setattr(live, "load_workbook", lambda *a: loads.append(1) or real(*a))
-    revision(api)
-    call(api, "read_cells", targets=["A1"])
+    for _ in range(2):
+        call(api, "evaluate", formulas=["=A1"])
     assert len(loads) == 1
     api.set_cell(0, 0, "3")
-    call(api, "read_cells", targets=["A1"])
+    assert call(api, "evaluate", formulas=["=A1"])["results"][0]["value"] == 3
     assert len(loads) == 2
+
+
+def test_quick_reads_need_no_copy(monkeypatch):
+    api = _api()
+    monkeypatch.setattr(live, "load_workbook", None)
+    rev = revision(api)
+    assert call(api, "read_cells", targets=["A3"])["values"] == {"A3": 20}
+    assert call(api, "explain_cell", cell="A3")["formula"] == "=A1*A2"
+    assert revision(api) == rev and not api._dirty
 
 
 def test_the_copy_never_loads_a_module_the_user_declined(tmp_path, monkeypatch):
@@ -117,7 +126,7 @@ def test_the_copy_never_loads_a_module_the_user_declined(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(tmp_path))
     api = _api()
     api._g.requires = ["declined_mod"]
-    revision(api)
+    call(api, "evaluate", formulas=["=A1"])
     assert "declined_mod" not in sys.modules
 
 
@@ -148,7 +157,10 @@ def test_an_edit_is_one_undo_step_and_is_not_saved():
     api.set_active(0)
     steps = len(api._undo.undo_stack)
     r = call(
-        api, "edit_cells", base_revision=revision(api), cells={"A1": 4, "Plan!B2": "=Sheet1!A3"}
+        api,
+        "edit_cells",
+        base_revision=revision(api),
+        cells={"Sheet1!A1": 4, "Plan!B2": "=Sheet1!A3"},
     )
     assert r["revision"] == revision(api)
     assert api._g.active == 0
@@ -162,6 +174,76 @@ def test_an_edit_is_one_undo_step_and_is_not_saved():
     assert text(api, 0, 0) == "2"
     assert api._g._sheet_cells("Plan").get((1, 1)) is None
     assert api.agent_status()["cells"] == []
+
+
+def test_switching_sheets_does_not_redirect_an_edit():
+    """The active sheet is not part of the revision, so an edit must name its sheet."""
+    api = _api()
+    api.add_sheet("Costs")
+    api.set_cell(0, 0, "keep")
+    api.set_active(0)
+    d = call(api, "describe_workbook")
+    assert d["active_sheet"] == "Sheet1"
+    rev = d["revision"]
+    call(api, "evaluate", formulas=["=A1"])
+    api.set_active(1)
+    assert revision(api) == rev
+    for tool, args in (
+        ("edit_cells", {"cells": {"A1": "x"}}),
+        ("run_command", {"command": "blank", "range": "A1"}),
+        ("run_command", {"command": "colwidth"}),
+        ("run_command", {"commands": [{"command": "format", "args": ["b"], "range": "A1"}]}),
+        ("edit_model", {"text": "x"}),
+    ):
+        with pytest.raises(ToolError, match="names no sheet"):
+            call(api, tool, base_revision=rev, **args)
+    assert revision(api) == rev and text(api, 0, 0) == "keep"
+    # Reads follow the user, in the workbook and in the copy.
+    assert call(api, "describe_workbook")["active_sheet"] == "Costs"
+    assert call(api, "read_cells", targets=["A1"])["values"] == {"A1": "keep"}
+    assert call(api, "evaluate", formulas=["=A1"])["results"][0]["value"] == "keep"
+    # A name that has a sheet, and a command on the whole workbook, need none.
+    r = call(api, "edit_cells", base_revision=rev, cells={"Rate": 5})
+    call(api, "run_command", base_revision=r["revision"], command="gformat", args=["I"])
+    assert text(api, 0, 0) == "keep" and api._g._sheet_cells("Sheet1")[(0, 0)].val == 5
+
+
+def test_a_change_to_no_cell_is_said_so():
+    api = _api()
+    rev = revision(api)
+    api.run_command("format", ["b"], {"c1": 0, "r1": 0, "c2": 0, "r2": 0})
+    assert revision(api) != rev
+    with pytest.raises(ToolError, match="No cell changed, so a name, format"):
+        call(api, "edit_cells", base_revision=rev, cells={"A1": 1})
+
+
+def test_read_access_does_not_call_the_workbooks_python():
+    api = _api("read")
+    g = api._g
+    g.mode = Mode.HYBRID
+    g.code = "def f(x):\n    return x + 1\n"
+    g.python_trusted = True
+    g.recalc()
+    for formula in ("=py.f(1)", "=SUM(A1, IF(TRUE, py.f(1)))", "py.f(1)"):
+        with pytest.raises(ToolError, match="reading only"):
+            call(api, "evaluate", formulas=[formula])
+    assert call(api, "evaluate", formulas=['="py.f(1)"'])["results"][0]["value"] == "py.f(1)"
+    api._live.access = "edit"
+    assert call(api, "evaluate", formulas=["=py.f(1)"])["results"][0]["value"] == 2
+
+
+def test_sheet_edits_are_undone():
+    api = _api()
+    api.add_sheet("Plan")
+    r = call(
+        api, "edit_sheet", base_revision=revision(api), action="rename", sheet="Sheet1", name="In"
+    )
+    assert r["sheets"] == ["In", "Plan"] and api._g._active.name == "Plan"
+    call(api, "edit_sheet", base_revision=r["revision"], action="delete", sheet="Plan")
+    assert api._g.sheet_names() == ["In"]
+    api.undo()
+    api.undo()
+    assert api._g.sheet_names() == ["Sheet1", "Plan"] and api._g._active.name == "Plan"
 
 
 def test_an_edit_based_on_an_old_read_is_refused_with_the_changes():

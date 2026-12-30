@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from gridcalc.ask import _choices_path
+from gridcalc.ask import _choices_path, _summary
 from gridcalc.config import Config
 from gridcalc.engine import Grid, Mode
 from gridcalc.tui import _SafeScreen, _state, cmdexec, mainloop
@@ -368,6 +368,35 @@ def test_a_model_that_repeats_itself_is_told_then_stopped(api, model) -> None:
         if m["role"] == "tool"
     ]
     assert told == [False, False, True, False]
+
+
+def test_switching_tabs_during_a_turn_cannot_redirect_an_edit(api, model) -> None:
+    api.add_sheet("Costs")
+    api.set_cell(0, 0, "keep")
+    api.set_active(0)
+
+    def switch(body):
+        api.set_active(1)
+        return edit(A1="agent")(body)
+
+    model.script = [LOOK, switch, edit(**{"Sheet1!A1": "agent"}), say("ok")]
+    entries = _turn(api)["entries"]
+    assert [e["failed"] for e in entries if e["kind"] == "tool"] == [False, True, False]
+    assert api._g._sheet_cells("Costs")[(0, 0)].text == "keep"
+    assert api._g._sheet_cells("Sheet1")[(0, 0)].text == "agent"
+
+
+def test_a_wait_for_the_provider_is_shown(api, model, monkeypatch) -> None:
+    monkeypatch.setattr("gridcalc.agent.TOLD_S", 0.0)
+    model.script = [(429, {}), say("ok")]
+    assert "Trying again" in _turn(api)["entries"][1]["text"]
+
+
+def test_batches_and_sheet_edits_are_summarised() -> None:
+    steps = [{"command": "format", "args": ["b"], "range": "A1"}, {"command": "colwidth"}]
+    assert _summary("run_command", {"commands": steps}) == "run command format b A1; colwidth"
+    args = {"action": "rename", "sheet": "A", "name": "B"}
+    assert _summary("edit_sheet", args) == "rename sheet A B"
 
 
 def test_reading_again_after_an_edit_is_no_repeat(api, model) -> None:

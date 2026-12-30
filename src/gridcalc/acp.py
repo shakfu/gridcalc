@@ -15,6 +15,7 @@ import contextlib
 import json
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
@@ -415,7 +416,8 @@ class AcpAgent:
         id = str(update.get("toolCallId"))
         step = self._steps.setdefault(id, {})
         step.update({k: v for k, v in update.items() if v is not None})
-        if step.get("name") not in self._names:  # gridcalc shows those itself
+        # gridcalc shows its own calls, unless the step also did something else.
+        if step.get("name") not in self._names and not _wraps_ours(step):
             failed = step.get("status") == "failed"
             self._view.on_step(id, _title(step), failed, _output(step) if failed else "")
         return step
@@ -450,6 +452,30 @@ def _get(obj: Any, *keys: str) -> Any:
     for key in keys:
         obj = obj.get(key) if isinstance(obj, dict) else None
     return obj
+
+
+def _wraps_ours(step: dict[str, Any]) -> bool:
+    """Whether this is opencode's `execute`, code that calls tools, with only gridcalc's in it.
+
+    Once it ends, opencode lists the calls it made; until then its code is all there is.
+    """
+    if step.get("name") != "execute":
+        return False
+    code = _get(step, "rawInput", "code")
+    if not isinstance(code, str):
+        return step.get("status") == "pending"  # the code follows
+    if step.get("status") in ("completed", "failed"):
+        meta = _get(step, "rawOutput", "metadata")
+        calls = _get(meta, "toolCalls")
+        return (
+            step["status"] == "completed"
+            and not _get(meta, "error")
+            and isinstance(calls, list)
+            and bool(calls)
+            and all(str(_get(c, "tool")).startswith(f"{SERVER}.") for c in calls)
+        )
+    rest = re.sub(rf"""\btools\[(["']){SERVER}\1\]""", "", code)
+    return rest != code and re.search(r"\btools\b", rest) is None
 
 
 def _values(options: Any) -> list[str]:

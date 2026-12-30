@@ -20,13 +20,13 @@ import json
 import re
 from collections import OrderedDict
 from collections.abc import Callable
-from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, cast
 
 from . import cli, commands
-from .book import Book, BookError, _cells_of, _json, _put, _quote, _rows, _unquote, errors
+from .book import Book, BookError, Target, _cells_of, _json, _put, _quote, _rows, _unquote, errors
+from .cellstyle import SIDES
 from .display import cell_text
 from .engine import (
     EMPTY,
@@ -38,6 +38,7 @@ from .engine import (
     _write_atomic,
     adjust_refs,
     cellname,
+    col_name,
 )
 from .formula.deps import RangeKey
 from .loader import load_workbook, save_losses, save_workbook
@@ -77,12 +78,16 @@ COMMANDS = (
     "unname",
 )
 
+# Those that act on the whole workbook, so need no sheet.
+_WHOLE_BOOK = ("gformat", "item", "iterate", "name", "table", "unitem", "unname")
+
 CellAt = tuple[str, int, int]
 
 STYLE = (
     " When you build a sheet: give each input and assumption its own labelled cell and refer to "
     "it, thresholds included, so that no formula holds a number the user may want to change. "
-    "Then, unless the sheet has its own style, use run_command to make titles and headings bold "
+    "Then, unless the sheet has its own style (read_cells with styles shows it), use run_command, "
+    "with all the changes in one call, to make titles and headings bold "
     "(format b), to format money (format ,.2f), percentages (format .1%) and dates (format "
     "yyyy-mm-dd), and last to fit each sheet's columns (colwidth, with no range)."
 )
@@ -148,6 +153,15 @@ def _check_type(key: str, value: Any, schema: dict[str, Any]) -> None:
         raise ToolError(f"{key} must be of type {kind}")
     if "enum" in schema and value not in schema["enum"]:
         raise ToolError(f"{key} must be one of {', '.join(schema['enum'])}")
+    if kind == "object" and "properties" in schema:
+        given = cast("dict[str, Any]", value)
+        for name in schema.get("required", ()):
+            if name not in given:
+                raise ToolError(f"{key} needs {name}")
+        for name, item in given.items():
+            if name not in schema["properties"]:
+                raise ToolError(f"{key} has no {name!r}")
+            _check_type(f"{name} in {key}", item, schema["properties"][name])
     if kind == "array":
         for item in cast("list[Any]", value):
             _check_type(f"each item of {key}", item, schema.get("items", {}))
@@ -176,6 +190,18 @@ def _cell_errors(g: Grid) -> dict[str, str]:
         for (c, r), cl in s._cells.items():
             if cl.type == FORMULA and _is_error(v := _value(g, (s.name, c, r))):
                 out[_at(s.name, c, r)] = v["error"]
+    return out
+
+
+def _style(cl: Any) -> dict[str, Any]:
+    """The formatting a cell has of its own."""
+    out: dict[str, Any] = {k: True for k in ("bold", "italic", "underline") if getattr(cl, k)}
+    if cl.fmtstr or cl.fmt:
+        out["format"] = cl.fmtstr or cl.fmt
+    for f in fields(cl.xstyle) if cl.xstyle is not None else ():
+        value = getattr(cl.xstyle, f.name)
+        if value != f.default:
+            out[f.name] = value.style if f.name in SIDES else value
     return out
 
 
@@ -308,6 +334,7 @@ class Workspace:
         book, out = self._open(args)
         g = book.grid
         out["mode"] = g.mode.name
+        out["active_sheet"] = g._active.name
         out["sheets"] = [self._describe_sheet(g, s) for s in g.sheets]
         out["names"] = book.names()
         out["tables"] = {
@@ -346,6 +373,14 @@ class Workspace:
                 for (c, r), cl in s._cells.items()
             ),
         }
+        if styled := sum(bool(_style(cl)) for cl in s._cells.values()):
+            out["formatted"] = styled
+        widths = {
+            col_name(c): max(1, round((s.widths[c] - commands.COL_PAD_PX) / commands.COL_CHAR_PX))
+            for c in sorted(set(cols) & s.widths.keys())
+        }
+        if widths:
+            out["col_widths"] = widths
         if s.model_text.strip():
             out["model"] = {
                 "backend": s.model_backend,
@@ -378,7 +413,19 @@ class Workspace:
                 flat = [cell_text(self._cell(g, t.sheet, c, r), g.fmt) for c, r in t.cells()]
                 n = t.shape[1]
                 out["display"][name] = [flat[i : i + n] for i in range(0, len(flat), n)]
+        if args.get("styles"):
+            out["styles"] = {name: self._styles(g, t) for name, t in rects.items()}
         return out
+
+    def _styles(self, g: Grid, t: Target) -> list[dict[str, Any]]:
+        """The formatted cells of ``t``, those formatted alike together."""
+        groups: dict[str, dict[str, Any]] = {}
+        for c, r in t.cells():
+            cl = self._cell(g, t.sheet, c, r)
+            if cl is not None and (style := _style(cl)):
+                group = groups.setdefault(json.dumps(style), {"cells": [], **style})
+                group["cells"].append(cellname(c, r))
+        return list(groups.values())
 
     @staticmethod
     def _cell(g: Grid, sheet: str, c: int, r: int) -> Any:
@@ -474,6 +521,7 @@ class Workspace:
         out["results"] = []
         with book._on_sheet(args.get("sheet")):
             for text in args["formulas"]:
+                self._check_formula(g, text)
                 if g.mode == Mode.PYTHON:
                     e = cli.run_eval(g, [text])[0]
                     value = {"error": e["message"] or e["error"]} if e["error"] else e["value"]
@@ -482,6 +530,9 @@ class Workspace:
                     value = _rows(v) if hasattr(v, "data") else _json(v)
                 out["results"].append({"formula": text, "value": value})
         return out
+
+    def _check_formula(self, g: Grid, text: str) -> None:
+        """Called before `evaluate` runs a formula; raises to refuse it."""
 
     def _run_cases(self, args: dict[str, Any]) -> dict[str, Any]:
         book, out = self._open(args)
@@ -604,6 +655,11 @@ class Workspace:
             text, value = snap[k]
             return {"value": value, "formula": text} if text.startswith("=") else {"value": value}
 
+        if not moved:
+            return (
+                f"{head} No cell changed, so a name, format, model or other setting did. "
+                "Call describe_workbook again."
+            )
         listed = [{"cell": _at(*k), "was": side(old, k), "now": side(new, k)} for k in moved]
         body = json.dumps(listed[:MAX_LISTED], ensure_ascii=False)
         return f"{head} {len(moved)} cells changed: {body}"
@@ -613,9 +669,18 @@ class Workspace:
         while len(self._undo) > 1 and sum(len(u[2]) for u in self._undo) > _UNDO_BYTES:
             self._undo.pop(0)
 
+    def _need_sheet(self, book: Book, what: str) -> None:
+        """Called when an edit names no sheet for ``what``; raises to refuse it."""
+
     def _edit_cells(self, args: dict[str, Any]) -> dict[str, Any]:
         def change(book: Book) -> dict[str, Any]:
             new = args.get("new_sheets", ())
+            for name in args["cells"]:
+                key = name.strip().casefold()
+                if "!" not in key and not any(
+                    nr.sheet and nr.name.casefold() == key for nr in book.grid.names
+                ):
+                    self._need_sheet(book, name)
             for name in new:
                 book.grid.add_sheet(name)
             if new and args["cells"]:
@@ -666,44 +731,64 @@ class Workspace:
         return sum(map(len, writes.values()))
 
     def _run_command(self, args: dict[str, Any]) -> dict[str, Any]:
+        if ("command" in args) == ("commands" in args):
+            raise ToolError("run_command needs either command or commands")
+        steps = args.get("commands", [args])
+        if not steps:
+            raise ToolError("commands is empty")
+
         def change(book: Book) -> dict[str, Any]:
-            g = book.grid
-            selection = None
-            sheet, _, local = args.get("range", "").rpartition("!")
-            if sheet:
-                sheet = _unquote(sheet)
-                if args.get("sheet", sheet) != sheet:
-                    raise ToolError(f"range is on {sheet}, but sheet is {args['sheet']}")
-                args.update(sheet=sheet, range=local)
-            with book._on_sheet(args.get("sheet")) if "sheet" in args else nullcontext():
-                if "range" in args:
-                    text = args["range"]
-                    if args["command"] == "colwidth":  # which takes columns too, as A:D
-                        text = re.sub(r"\b([A-Za-z]+)(?=:|$)", r"\g<1>1", text)
-                    selection = commands.parse_range(text)
-                    if selection is None:
-                        raise ToolError(f"bad range: {args['range']}; give one, such as A1:B3")
-                cmd = commands.lookup(args["command"])
-                if cmd is not None and cmd.needs_selection and selection is None:
-                    raise ToolError(f"{args['command']} needs a range")
-                known = {id(nr) for nr in g.names}
-                res = commands.run(
-                    args["command"], g, UndoManager(), args.get("args", ()), selection
-                )
-                if not res.ok:
-                    raise ToolError(res.message)
-                for nr in g.names:
-                    # `:name` leaves the sheet out, so the name would read the
-                    # sheet of whichever formula uses it.
-                    if id(nr) not in known and nr.sheet is None and nr.formula is None:
-                        nr.sheet = g._active.name
-            return {"message": res.message}
+            said = []
+            for i, step in enumerate(steps, start=1):
+                try:
+                    said.append(self._run_step(book, step))
+                except (ToolError, BookError, ValueError) as exc:
+                    if len(steps) == 1:
+                        raise
+                    raise ToolError(f"command {i} ({step['command']}): {exc}") from exc
+            return {"message": "; ".join(filter(None, said))}
 
         return self._edit(args, change)
+
+    def _run_step(self, book: Book, step: dict[str, Any]) -> str:
+        """Run one command of `run_command`. Returns its message."""
+        g = book.grid
+        name, text, on = step["command"], step.get("range", ""), step.get("sheet")
+        sheet, _, local = text.rpartition("!")
+        if sheet:
+            sheet = _unquote(sheet)
+            if on not in (None, sheet):
+                raise ToolError(f"range is on {sheet}, but sheet is {on}")
+            on, text = sheet, local
+        if on is None and (text or name not in _WHOLE_BOOK):
+            self._need_sheet(book, text or name)
+        selection = None
+        with book._on_sheet(on):
+            if text:
+                if name == "colwidth":  # which takes columns too, as A:D
+                    text = re.sub(r"\b([A-Za-z]+)(?=:|$)", r"\g<1>1", text)
+                selection = commands.parse_range(text)
+                if selection is None:
+                    raise ToolError(f"bad range: {text}; give one, such as A1:B3")
+            cmd = commands.lookup(name)
+            if cmd is not None and cmd.needs_selection and selection is None:
+                raise ToolError(f"{name} needs a range")
+            known = {id(nr) for nr in g.names}
+            res = commands.run(name, g, UndoManager(), step.get("args", ()), selection)
+            if not res.ok:
+                raise ToolError(res.message)
+            for nr in g.names:
+                # `:name` leaves the sheet out, so the name would read the
+                # sheet of whichever formula uses it.
+                if id(nr) not in known and nr.sheet is None and nr.formula is None:
+                    nr.sheet = g._active.name
+        return res.message
 
     def _edit_model(self, args: dict[str, Any]) -> dict[str, Any]:
         def change(book: Book) -> dict[str, Any]:
             g = book.grid
+            if "sheet" not in args:
+                self._need_sheet(book, "the model")
             for spec, where in args.get("items", {}).items():
                 self._add_item(book, spec, where, args.get("sheet"))
             with book._on_sheet(args.get("sheet")):
@@ -751,6 +836,29 @@ class Workspace:
             res = commands.run("item", g, UndoManager(), [spec], selection)
         if not res.ok:
             raise ToolError(res.message)
+
+    def _edit_sheet(self, args: dict[str, Any]) -> dict[str, Any]:
+        action, sheet = args["action"], args["sheet"]
+        needs = {"rename": "name", "move": "position"}.get(action)
+        if needs is not None and needs not in args:
+            raise ToolError(f"{action} needs {needs}")
+
+        def change(book: Book) -> dict[str, Any]:
+            g = book.grid
+            if sheet not in g.sheet_names():
+                raise ToolError(f"no such sheet: {sheet!r}")
+            if action == "rename":
+                g.rename_sheet(sheet, args["name"].strip())
+            elif action == "delete":
+                g.remove_sheet(sheet)
+            else:
+                at = args["position"]
+                if at not in range(1, len(g.sheets) + 1):
+                    raise ToolError(f"position must be a whole number from 1 to {len(g.sheets)}")
+                g.move_sheet(sheet, int(at) - 1)
+            return {"sheets": g.sheet_names()}
+
+        return self._edit(args, change)
 
     def _create(self, args: dict[str, Any]) -> dict[str, Any]:
         path = self._path(args["path"])
@@ -822,7 +930,8 @@ class Workspace:
         tools = [
             Tool(
                 "describe_workbook",
-                "Sheets with their used ranges, defined names, tables, saved models and warnings. "
+                "Sheets with their used ranges, how many cells are formatted and column widths in "
+                "characters; the active sheet, defined names, tables, saved models and warnings. "
                 "Call it first.",
                 {"path": path},
                 ("path",),
@@ -837,6 +946,10 @@ class Workspace:
                     "targets": strings,
                     "formulas": {"type": "boolean", "description": "also return formula text"},
                     "display": {"type": "boolean", "description": "also return formatted text"},
+                    "styles": {
+                        "type": "boolean",
+                        "description": "also return bold, number formats, fills and the like",
+                    },
                 },
                 ("path", "targets"),
                 self._read_cells,
@@ -930,6 +1043,15 @@ class Workspace:
                 )
             )
         if self.write:
+            step = {
+                "command": {"type": "string", "enum": list(COMMANDS)},
+                "args": strings,
+                "range": {
+                    "type": "string",
+                    "description": "what to act on: A2:C9 or Plan!A2:C9",
+                },
+                "sheet": sheet,
+            }
             tools += [
                 Tool(
                     "edit_cells",
@@ -953,20 +1075,41 @@ class Workspace:
                 ),
                 Tool(
                     "run_command",
-                    "Change structure or format and save the file. "
+                    "Change structure or format and save the file. Give one command, or several "
+                    "in commands: they run in order, and none is kept if one fails. "
                     + "; ".join(self._usage(name) for name in COMMANDS),
                     {
                         **saving,
-                        "command": {"type": "string", "enum": list(COMMANDS)},
-                        "args": strings,
-                        "range": {
-                            "type": "string",
-                            "description": "what to act on: A2:C9 or Plan!A2:C9",
+                        **step,
+                        "commands": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": step,
+                                "required": ["command"],
+                                "additionalProperties": False,
+                            },
+                            "description": '[{"command": "format", "args": ["b"], '
+                            '"range": "Plan!A1:C1"}, {"command": "colwidth", "sheet": "Plan"}]',
                         },
-                        "sheet": sheet,
                     },
-                    ("path", "base_revision", "command"),
+                    ("path", "base_revision"),
                     self._run_command,
+                    writes=True,
+                ),
+                Tool(
+                    "edit_sheet",
+                    "Rename, delete or move a sheet and save the file. Formulas follow a rename; "
+                    "those that read a deleted sheet become #REF!. edit_cells adds sheets.",
+                    {
+                        **saving,
+                        "action": {"type": "string", "enum": ["rename", "delete", "move"]},
+                        "sheet": {"type": "string"},
+                        "name": {"type": "string", "description": "for rename: the new name"},
+                        "position": {"type": "number", "description": "for move: 1 is first"},
+                    },
+                    ("path", "base_revision", "action", "sheet"),
+                    self._edit_sheet,
                     writes=True,
                 ),
                 Tool(

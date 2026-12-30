@@ -26,7 +26,7 @@ agent <-- stdio --> gridcalc-mcp --app <-- socket --> gridcalc-web (workbook, lo
 
 **Tools.** The same as for files, without `path`, `save_as` and `allow_loss`. `create_workbook` and `check_workbook` are left out. There is no save tool: only the user saves.
 
-**Reads use a copy.** The app serialises the workbook under its lock, then loads the copy outside it. The copy is kept until the workbook changes. Existing read, what-if and solve tools then run unchanged, and a 120 s model does not freeze the grid.
+**Calculations use a copy.** `describe_workbook`, `read_cells` and `explain_cell` read the workbook itself under the lock, since loading a copy of 100,000 cells takes over a second. For the rest, the app serialises the workbook under its lock, then loads the copy outside it. The copy is kept until the workbook changes. Existing read, what-if and solve tools then run unchanged, and a 120 s model does not freeze the grid.
 
 | Cells (half formulas) | Lock held to serialise | Load the copy | Undo snapshot | Recalculate |
 |-|-|-|-|-|
@@ -42,6 +42,8 @@ Best of three on the development Mac. The copy calculates `RAND` and `NOW` again
 2. Take an undo snapshot.
 3. Apply the edit and recalculate.
 4. On any failure, roll back to the snapshot.
+
+The revision leaves out the active sheet, over refusing every edit after a tab click. An edit in a workbook with several sheets must name its sheet instead.
 
 The revision is a counter with a random session prefix, raised on every change by either side. `Api._touch` already sees edits, undo and redo; opening a file must raise it too.
 

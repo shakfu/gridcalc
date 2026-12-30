@@ -122,6 +122,32 @@ def test_the_agents_own_tools_are_listed(api) -> None:
     ]
 
 
+def test_opencodes_wrapper_is_hidden_only_around_gridcalcs_tools(api) -> None:
+    def steps(id, code, *calls, **meta):
+        """`execute` as opencode 2.6.7 reports it."""
+        both = {"toolCallId": id}
+        done = {"metadata": {"toolCalls": [{"tool": c} for c in calls], **meta}}
+        new = {"sessionUpdate": "tool_call", "name": "execute", "title": "execute"}
+        more = {"sessionUpdate": "tool_call_update", **both}
+        return [
+            ["update", {**new, **both, "status": "pending", "rawInput": {}}],
+            ["update", {**more, "status": "in_progress", "rawInput": {"code": code}}],
+            ["update", {**more, "status": "completed", "rawOutput": done}],
+        ]
+
+    ours, read = 'tools["gridcalc-ask"].read_cells({})', "gridcalc-ask.read_cells"
+    entries = turn(
+        api,
+        *steps("1", ours, read),
+        *steps("2", f"{ours}; tools.shell.run('ls')", read, "shell.run"),
+        *steps("3", ours, read, "shell.run"),
+        *steps("4", ours, error=True),
+        *steps("5", "search({})", "search"),
+    )
+    shown = [e["text"] for e in entries if e["kind"] == "tool"]
+    assert len(shown) == 4 and "shell" in shown[0] and "search" in shown[3]
+
+
 def test_an_entry_that_changes_late_is_sent_again(api) -> None:
     call = {"sessionUpdate": "tool_call", "toolCallId": "1", "title": "first"}
     done = {"sessionUpdate": "tool_call_update", "toolCallId": "1", "status": "failed"}

@@ -226,6 +226,7 @@ class Session:
             on_text=self.on_text,
             on_tool=self._on_tool,
             on_result=self._on_result,
+            on_wait=self._on_wait,
         )
 
     def stop(self) -> None:
@@ -282,6 +283,10 @@ class Session:
             self._called.detail = text[:MAX_DETAIL]
             self._touch(self._called)
 
+    def _on_wait(self, seconds: float) -> None:
+        text = f"The provider is busy or limits requests. Trying again in {seconds:.0f} s."
+        self.entries.append(Entry("note", text))
+
     def _touch(self, entry: Entry) -> None:
         """Have the entry sent again. An equal one before it does no harm."""
         self.touched = min(self.touched, self.entries.index(entry))
@@ -334,6 +339,10 @@ class _Offered:
 def _summary(name: str, args: dict[str, Any]) -> str:
     """A tool call in one line, as ``edit cells A1, B2``. The arguments are unchecked."""
     out = name.replace("_", " ")
+    if name == "edit_sheet":
+        return _short(f"{args.get('action')} sheet {args.get('sheet')} {args.get('name', '')}")
+    if isinstance(steps := args.get("commands"), list):
+        return _short(f"{out} " + "; ".join(_summary("", s) for s in steps if isinstance(s, dict)))
     for key in _SHOWN:
         value = args.get(key)
         if isinstance(value, (list, dict)):

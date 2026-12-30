@@ -141,6 +141,8 @@ An optimal status shows only that the model as written was solved. Ask the agent
 
 Stop ends the reply and any running model. Another tool finishes first. Edits already made stay; undo takes them back.
 
+When a provider limits requests, gridcalc's own agent waits as long as the provider asks, up to two minutes, or retries for about one minute. The panel says so.
+
 A turn of gridcalc's own agent also ends after 100 tool calls, or when the model makes the same call five times. An ACP agent that does not stop within five seconds is ended; the next message starts it again, without the earlier conversation.
 
 The panel shows the cost when the provider reports it. OpenAI and Anthropic do not.

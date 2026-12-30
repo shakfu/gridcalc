@@ -23,13 +23,16 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import replace
+from dataclasses import fields, is_dataclass, replace
 from multiprocessing.connection import Client, Connection, Listener
 from pathlib import Path
 from typing import Any, Protocol
 
 from .book import Book
 from .engine import Grid, Mode
+from .formula import parse
+from .formula.ast_nodes import PyCall
+from .formula.errors import FormulaError
 from .loader import load_workbook, save_workbook
 from .mcptools import (
     _SNAPSHOTS,
@@ -39,7 +42,9 @@ from .mcptools import (
     Tool,
     ToolError,
     Workspace,
+    _at,
     _cell_errors,
+    _is_error,
     _snapshot,
 )
 from .sandbox import MODULE_ALIASES, LoadPolicy, _parse_requirement
@@ -51,14 +56,16 @@ ACCESS = ("off", "read", "edit")
 _OPEN = Path("@open")
 _FILE_ONLY = ("create_workbook", "check_workbook")
 _FILE_ARGS = ("path", "save_as", "allow_loss")
+_DIRECT = ("describe_workbook", "read_cells", "explain_cell")  # read the workbook itself
 
 INSTRUCTIONS = (
     "These tools read and edit the workbook the user has open in gridcalc, "
     "including unsaved changes. Start with describe_workbook. Every result carries the workbook's "
     "revision. An edit must name the revision it is based on; if the workbook has changed since, "
     "the edit is refused and the changed cells are listed, so check them before editing again. "
-    "The user sees each edit at once and can undo it. Only the user can save. If a call says "
-    "access is off, ask the user to turn it on." + STYLE
+    "If there are several sheets, an edit must name the sheet of each cell, as Plan!A1, since the "
+    "user can switch the active one. The user sees each edit at once and can undo it. Only the "
+    "user can save. If a call says access is off, ask the user to turn it on." + STYLE
 )
 NOT_SHARED = (
     "no workbook is shared: ask the user to open it in gridcalc-web and set Agent access "
@@ -201,7 +208,8 @@ class LiveWorkspace(Workspace):
         with self._calls:
             self._require(tool)
             self._tool = name
-            text = super().call(name, args)
+            with self.host._lock if name in _DIRECT and self.host else contextlib.nullcontext():
+                text = super().call(name, args)
             if not tool.writes:
                 self._require(tool)  # turned off, or another workbook opened, meanwhile
             return text
@@ -225,6 +233,10 @@ class LiveWorkspace(Workspace):
                 description=tool.description.replace(" and save the file", "")
                 .replace("The file is not changed", "The workbook is not changed")
                 .replace("from the file, which is not changed", "from the workbook as it is now")
+                .replace(
+                    "without a sheet name, a cell is on the active sheet",
+                    "name the sheet if the workbook has several",
+                )
                 .replace("Put the file back", "Put the workbook back"),
                 run=lambda args: tool.run({**args, "path": str(_OPEN)}),
             )
@@ -240,20 +252,24 @@ class LiveWorkspace(Workspace):
         return "the open workbook"
 
     def _load(self, path: Path) -> tuple[Book, str]:
-        """A copy of the open workbook, and its revision."""
+        """A copy of the open workbook, or itself for a quick read, and its revision."""
         host = self._require(self.tools[self._tool])
+        if self._tool in _DIRECT:  # `call` holds the lock
+            self._note(host)
+            return Book(host._g), host._revision()
         with tempfile.TemporaryDirectory() as tmp:
             name = os.path.join(tmp, "open.json")
             with host._lock:
                 g, rev = host._g, host._revision()
                 held = self._books.get(_OPEN)
                 if held is not None and held[0] == rev:
+                    held[1].grid.active = g.active  # switching sheets is not a change
                     return held[1], rev
                 error = g.io_error
                 save_workbook(g, name)
                 g._on_disk.pop(os.path.realpath(name), None)
                 g.io_error = error
-                self._keep(rev, _snapshot(g))
+                self._note(host)
                 trusted = g.python_trusted and not g.withheld_code
                 policy = LoadPolicy.trust_all(_loaded(g)) if trusted else LoadPolicy.formulas_only()
             book = Book(load_workbook(name, policy))
@@ -261,6 +277,13 @@ class LiveWorkspace(Workspace):
         book.grid.python_trusted = trusted
         self._books[_OPEN] = (rev, book)
         return book, rev
+
+    def _note(self, host: Host) -> Snapshot | None:
+        """The snapshot of the current revision, taken if there is none. Hold the lock."""
+        key = (_OPEN, host._revision())
+        if key not in self._snaps:
+            self._keep(key[1], _snapshot(host._g))
+        return self._snaps[key]
 
     def _keep(self, rev: str, snap: Snapshot | None) -> None:
         self._snaps[(_OPEN, rev)] = snap
@@ -279,7 +302,8 @@ class LiveWorkspace(Workspace):
             self._require(self.tools[self._tool])  # the user may have turned it off since
             g, rev = host._g, host._revision()
             if rev == base:
-                before, old = _cell_errors(g), _snapshot(g)
+                old = self._note(host)
+                before = _cell_errors(g) if old is None else _errors_in(old)
                 changes = g.changes
                 host._undo.save_grid(g)
                 entry = host._undo.undo_stack[-1]
@@ -288,7 +312,7 @@ class LiveWorkspace(Workspace):
                     out = change(Book(g))
                     g.recalc()
                     new = _snapshot(g)
-                    now = _cell_errors(g)
+                    now = _cell_errors(g) if new is None else _errors_in(new)
                 except BaseException:
                     host._undo.rollback(g)
                     g.changes = changes  # as it was, so the agent's revision still holds
@@ -316,6 +340,24 @@ class LiveWorkspace(Workspace):
         if fresh:
             out["new_errors"] = dict(list(fresh.items())[:MAX_LISTED])
         return out
+
+    def _need_sheet(self, book: Book, what: str) -> None:
+        """Refuse it: the user may have switched sheets since the agent read, which is no edit."""
+        names = book.grid.sheet_names()
+        if len(names) > 1:
+            raise ToolError(
+                f"not written: {what} names no sheet, and the workbook has several "
+                f"({', '.join(names[:MAX_LISTED])}). Name the sheet: for a cell or range, "
+                "as Plan!A1 or 'My Sheet'!A1; for a model or a command without a range, in sheet."
+            )
+
+    def _check_formula(self, g: Grid, text: str) -> None:
+        """Refuse a call to the workbook's Python while the user allows reading only."""
+        if self.access != "edit" and _calls_python(text):
+            raise ToolError(
+                "py. functions run the workbook's Python; the user allows reading only, so ask "
+                "them to set Agent access to Edit"
+            )
 
     def _undo_edit(self, args: dict[str, Any]) -> dict[str, Any]:
         base = args["base_revision"]
@@ -350,6 +392,32 @@ class LiveWorkspace(Workspace):
                     "the user did not allow this model to run; ask them before trying again"
                 )
             self._approved.add(key)
+
+
+def _errors_in(snap: Snapshot) -> dict[str, str]:
+    """As `_cell_errors`, from a snapshot."""
+    return {
+        _at(*k): value["error"]
+        for k, (text, value) in snap.items()
+        if text.startswith("=") and _is_error(value)
+    }
+
+
+def _calls_python(formula: str) -> bool:
+    """Whether ``formula`` calls a function of the workbook's code block."""
+    try:
+        todo: list[Any] = [parse(formula.removeprefix("="), pow_right=True)]
+    except FormulaError:
+        return False  # so it does not run either
+    while todo:
+        node = todo.pop()
+        if isinstance(node, PyCall):
+            return True
+        if isinstance(node, tuple):
+            todo += node
+        elif is_dataclass(node):
+            todo += [getattr(node, f.name) for f in fields(node)]
+    return False
 
 
 def _loaded(g: Grid) -> list[str]:

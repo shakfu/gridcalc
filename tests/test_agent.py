@@ -6,6 +6,7 @@ import json
 import re
 import threading
 import time
+from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -44,6 +45,7 @@ class Model:
         self.seen: list = []
         self.headers: list = []
         self.gets: list = []
+        self.retry_after = ""
         self.models = (200, {"data": [{"id": "small"}, {"id": "large"}], "has_more": False})
         model = self
 
@@ -68,6 +70,8 @@ class Model:
                 status, events = item if isinstance(item, tuple) else (200, item)
                 try:
                     self.send_response(status)
+                    if status != 200 and model.retry_after:
+                        self.send_header("Retry-After", model.retry_after)
                     self.send_header("Content-Type", "text/event-stream")
                     self.end_headers()
                     if status != 200:
@@ -246,6 +250,48 @@ def test_what_can_pass_is_retried(model, work) -> None:
     turn = make_agent(model, work).ask("go")
     assert (turn.outcome, turn.error) == ("error", "http 503: down")
     assert not model.script
+
+
+def test_a_rate_limit_is_waited_out(model, work, monkeypatch) -> None:
+    limit = (429, {"error": {"message": "slow down"}})
+    model.script = [limit] * 6 + [say("ok")]
+    assert make_agent(model, work).ask("go").text == "ok"
+
+    monkeypatch.setattr(agent, "TOLD_S", 0.2)
+    waits = []
+    model.retry_after = "0.3"
+    model.script = [limit, say("ok")]
+    began = time.monotonic()
+    assert make_agent(model, work, on_wait=waits.append).ask("go").text == "ok"
+    assert time.monotonic() - began >= 0.3 and waits == [0.3]
+
+    model.retry_after = "3600"
+    model.script = [limit]
+    assert "try again in 3600 s" in make_agent(model, work).ask("go").error
+
+    model.retry_after = ""
+    model.script = [(429, {"error": {"message": "no credit", "code": "insufficient_quota"}})]
+    assert make_agent(model, work).ask("go").error == "http 429: no credit"
+
+
+def test_retry_after_takes_a_number_or_a_date() -> None:
+    assert agent._seconds("7") == 7
+    assert 50 < agent._seconds(formatdate(time.time() + 60, usegmt=True)) <= 60
+    assert [agent._seconds(v) for v in (None, "", "soon", "-1", "nan", "inf")] == [0] * 6
+
+
+def test_a_result_too_long_for_the_context_is_cut(model, work) -> None:
+    full = (400, {"error": {"code": "context_length_exceeded", "message": "too long"}})
+    cells = {f"A{i}": "x" * 40 for i in range(1, 101)}
+    work.call("create_workbook", {"path": "a.json", "cells": cells})
+    read = use(("read_cells", {"path": "a.json", "targets": ["A1:A100"]}))
+    model.script = [read, full, say("ok")]
+    c = make_agent(model, work)
+    assert c.ask("go").text == "ok"
+    sent = model.seen[-1]["messages"][-1]["content"]
+    assert "Ask for less" in sent and '"revision"' in sent and len(sent) < 300
+    model.script = [read, full, full]
+    assert "no longer fits" in make_agent(model, work).ask("go").error
 
 
 def test_a_request_is_not_repeated_after_text_was_shown(model, work) -> None:

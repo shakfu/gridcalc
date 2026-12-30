@@ -15,13 +15,16 @@ import contextlib
 import http.client
 import json
 import logging
+import math
 import os
 import socket
 import sys
 import threading
+import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -38,9 +41,13 @@ MAX_ERROR = 2_000  # characters of a server's error shown
 MAX_CALL_INDEX = 255
 RETRIES = 4
 RETRY_DELAY_S = 1.0  # doubles each time
+LIMIT_RETRIES = 6  # for a rate limit, which can last a minute: 63 s in all
+MAX_WAIT_S = 120.0  # a server that asks for longer ends the turn
+TOLD_S = 5.0  # a wait of this long is shown to the user
 CONNECT_S = 15.0
 LIST_S = 5.0  # for a list of models, which the user waits for
 READ_S = 600.0  # a local model can take minutes to read a long prompt
+MIN_CUT = 2_000  # characters of a tool result worth leaving out
 DROPPED = "[output dropped to fit the context]"
 
 ROLE = (
@@ -221,6 +228,7 @@ class Agent:
         on_text: Callable[[str], None] = lambda text: None,
         on_tool: Callable[[str, dict[str, Any]], None] = lambda name, args: None,
         on_result: Callable[[str, bool], None] = lambda text, failed: None,
+        on_wait: Callable[[float], None] = lambda seconds: None,
     ) -> None:
         self._provider = PROVIDERS[provider]
         self.model = model
@@ -228,6 +236,7 @@ class Agent:
         self._url = urlsplit(base + "/chat/completions")
         self._workspace = workspace
         self._on_text, self._on_tool, self._on_result = on_text, on_tool, on_result
+        self._on_wait = on_wait
         self._tools = [
             {
                 "type": "function",
@@ -383,15 +392,36 @@ class Agent:
                 last = len(self.messages)
                 while self.messages[last - 1]["role"] == "tool":
                     last -= 1  # the next reply needs these
-                if not any(m["role"] == "tool" for m in self.messages[self._dropped : last]):
+                if any(m["role"] == "tool" for m in self.messages[self._dropped : last]):
+                    self._dropped = last
+                elif not self._cut_longest(last):
                     raise
-                self._dropped = last
             except _Retry as exc:
-                if reply.shown or attempt == RETRIES:
+                if reply.shown or attempt == (LIMIT_RETRIES if exc.limited else RETRIES):
                     raise AgentError(str(exc)) from exc
-                if self._halt.wait(RETRY_DELAY_S * 2**attempt):
+                if exc.after > MAX_WAIT_S:
+                    raise AgentError(f"{exc} (try again in {exc.after:.0f} s)") from exc
+                delay = max(exc.after, RETRY_DELAY_S * 2**attempt)
+                if delay >= TOLD_S:
+                    self._on_wait(delay)
+                if self._halt.wait(delay):
                     raise _Stopped from None
                 attempt += 1
+
+    def _cut_longest(self, start: int) -> bool:
+        """Replace the longest new tool result, from ``start`` on, with a request for less."""
+        results = [m for m in self.messages[start:] if len(m["content"]) > MIN_CUT]
+        if not results:
+            return False
+        longest = max(results, key=lambda m: len(m["content"]))
+        text = longest["content"]
+        longest["content"] = (
+            f"[The call ran, but its result of {len(text)} characters does not fit your context. "
+            "Ask for less at once, such as a smaller range.]"
+        )
+        with contextlib.suppress(ValueError, KeyError, TypeError):  # an edit's is still needed
+            longest["content"] += f' {{"revision": {json.dumps(json.loads(text)["revision"])}}}'
+        return True
 
     def _history(self) -> list[dict[str, Any]]:
         """The messages to send, with old tool output left out if the context is full."""
@@ -444,7 +474,7 @@ class Agent:
             res = conn.getresponse()
             if res.status != 200:
                 text = res.read(MAX_RESPONSE).decode("utf-8", "replace")
-                raise _failure(f"http {res.status}", text, res.status)
+                raise _failure(f"http {res.status}", text, res.status, res.getheader("Retry-After"))
             size = 0
             while line := res.readline(MAX_RESPONSE + 1 - size):
                 size += len(line)
@@ -479,7 +509,8 @@ class Agent:
             body = getattr(exc, "body", None)
             text = json.dumps(body) if isinstance(body, dict) else str(exc)
             if isinstance(exc, api.APIStatusError) and exc.status_code != 200:
-                raise _failure(f"http {exc.status_code}", text, exc.status_code) from exc
+                after = exc.response.headers.get("retry-after")
+                raise _failure(f"http {exc.status_code}", text, exc.status_code, after) from exc
             if isinstance(exc, api.APIConnectionError):
                 raise _Retry(f"network error: {exc.__cause__ or exc}") from exc
             if isinstance(exc, api.APIError):  # reported inside the stream
@@ -504,11 +535,30 @@ class Agent:
 
 
 class _Retry(Exception):
-    """A failure that may pass."""
+    """A failure that may pass. ``after`` is how long the server asks to wait, in seconds."""
+
+    def __init__(self, text: str, after: float = 0.0, limited: bool = False) -> None:
+        super().__init__(text)
+        self.after = after
+        self.limited = limited
 
 
-def _failure(what: str, body: str, status: int | None) -> Exception:
-    """The exception for a server's error, from its status and body."""
+def _seconds(value: str | None) -> float:
+    """The seconds a ``Retry-After`` header asks for, given as a number or a date; else 0."""
+    if not value:
+        return 0.0
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            seconds = parsedate_to_datetime(value).timestamp() - time.time()
+        except (ValueError, OverflowError):
+            return 0.0
+    return max(0.0, seconds) if math.isfinite(seconds) else 0.0
+
+
+def _failure(what: str, body: str, status: int | None, retry_after: str | None = None) -> Exception:
+    """The exception for a server's error, from its status, body and ``Retry-After``."""
     error: Any = None
     with contextlib.suppress(ValueError):
         error = json.loads(body)
@@ -523,8 +573,11 @@ def _failure(what: str, body: str, status: int | None) -> Exception:
     text = f"{what}: {text}"[:MAX_ERROR]
     if status in (None, 400, 413) and _too_long(error, body):
         return _ContextFull(f"the conversation no longer fits the model's context ({text})")
-    if status is None or status == 429 or status >= 500:
-        return _Retry(text)
+    if "insufficient_quota" in (error.get("code"), error.get("type")):
+        return AgentError(text)  # OpenAI's 429 for an empty account, which waiting does not fill
+    limited = 429 in (status, error.get("code"))
+    if status is None or limited or status >= 500:
+        return _Retry(text, _seconds(retry_after), limited)
     return AgentError(text)
 
 

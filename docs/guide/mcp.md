@@ -41,8 +41,8 @@ You set the limits when the server starts. No tool can change them.
 
 | Tool | Does |
 |---|---|
-| `describe_workbook` | Sheets, used ranges, names, tables, saved models, warnings. |
-| `read_cells` | Values of names, cells or ranges, with formulas or formatted text on request. |
+| `describe_workbook` | Sheets, used ranges, column widths, the active sheet, names, tables, saved models, warnings. |
+| `read_cells` | Values of names, cells or ranges, with formulas, formatted text or formatting on request. |
 | `explain_cell` | A cell's formula, what it reads and what reads it; for an error, the cells it started in. |
 | `evaluate` | Formulas evaluated against the workbook. |
 | `run_cases` | What-if runs: inputs set by name, outputs read, once per case. |
@@ -52,11 +52,12 @@ You set the limits when the server starts. No tool can change them.
 | `run_model` | With `--models` or `--trust`: a sheet's PuLP, Pyomo, GMPL, MiniZinc or CP-SAT model ([Cross-tab models](models.md)). |
 | `edit_cells` | With `--write`: values and formulas. |
 | `edit_model` | With `--write`: a sheet's model text, backend and data items. Runs nothing; lists what would stop the model from running. |
-| `run_command` | With `--write`: insert, delete and sort rows, define names and tables, format, fit columns. |
+| `run_command` | With `--write`: insert, delete and sort rows, define names and tables, format, fit columns. Takes several at once. |
+| `edit_sheet` | With `--write`: renames, deletes or moves a sheet. |
 | `create_workbook` | With `--write`: a new `.json` or `.xlsx` file. |
 | `undo_edit` | With `--write`: puts the file back as it was before the server's last edit. |
 
-Only the last five change a file.
+Only the last six change a file.
 
 ## Edits and revisions
 
@@ -83,14 +84,15 @@ Then set **Agent access** in the app's toolbar:
 | Setting | The agent can |
 |---|---|
 | Off | Do nothing. This is the default, and opening another workbook returns to it. |
-| Read | Read, calculate and solve. |
+| Read | Read, calculate and solve. It cannot call the workbook's own Python functions (`py.`), but formulas that use them recalculate. |
 | Edit | Also edit cells, structure and models. |
 
 - The agent cannot save, open other files or change the setting.
 - Each edit is one undo step. The cells it changed are outlined until the next change.
+- In a workbook with several sheets, an edit must name its sheet, so switching tabs cannot redirect it.
 - An edit based on an out-of-date read is refused. If the agent changes a cell while you type in it, the app asks before replacing its change.
 - The app shows each new model text and asks before the agent runs it. An unanswered question is a refusal after two minutes.
-- The agent reads a copy, so `RAND` and `NOW` can differ from your screen.
+- Calculations use a copy, so `RAND` and `NOW` can differ from your screen.
 - A PYTHON-mode workbook cannot be shared, since its formulas are code.
 - One window shares at a time. Agent access is not available on Windows yet.
 

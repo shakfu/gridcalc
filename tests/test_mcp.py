@@ -179,6 +179,7 @@ def test_tools_follow_the_flags(tmp_path):
     assert names(write=True) - read == {
         "edit_cells",
         "edit_model",
+        "edit_sheet",
         "run_command",
         "create_workbook",
         "undo_edit",
@@ -700,3 +701,68 @@ def test_colwidth_takes_columns(ws, where, n):
         range=where,
     )
     assert r["message"].startswith(f"{n} column")
+
+
+def test_read_styles(ws):
+    r = call(
+        ws,
+        "run_command",
+        base_revision=revision(ws),
+        commands=[
+            {"command": "format", "args": ["b"], "range": "A1:A2"},
+            {"command": "format", "args": [",.2f"], "range": "B1"},
+            {"command": "colwidth", "args": ["12"], "range": "A:A"},
+        ],
+    )
+    got = call(ws, "read_cells", targets=["A1:B3"], styles=True)["styles"]["A1:B3"]
+    assert got == [{"cells": ["A1", "A2"], "bold": True}, {"cells": ["B1"], "format": ",.2f"}]
+    sheet = call(ws, "describe_workbook")["sheets"][0]
+    assert (sheet["formatted"], sheet["col_widths"]) == (3, {"A": 12})
+    assert "set" in r["message"]
+
+
+@pytest.mark.parametrize(
+    ("args", "says"),
+    [
+        ({}, "either command or commands"),
+        ({"command": "blank", "commands": []}, "either command or commands"),
+        ({"commands": []}, "is empty"),
+        ({"commands": [{"range": "A1"}]}, "needs command"),
+        ({"commands": [{"command": "mode"}]}, "must be one of"),
+        ({"commands": [{"command": "blank", "x": 1}]}, "has no 'x'"),
+        (
+            {"commands": [{"command": "blank", "range": "A1"}, {"command": "delrow"}]},
+            r"command 2 \(delrow\): delrow needs a range",
+        ),
+    ],
+)
+def test_several_commands_are_kept_whole_or_not(ws, book, args, says):
+    before = book.read_bytes()
+    with pytest.raises(ToolError, match=says):
+        call(ws, "run_command", base_revision=revision(ws), **args)
+    assert book.read_bytes() == before
+
+
+def test_edit_sheet(ws):
+    def edit(**args):
+        return call(ws, "edit_sheet", base_revision=revision(ws), **args)
+
+    cells = {"B!A1": "=Sheet1!B1"}
+    call(ws, "edit_cells", base_revision=revision(ws), new_sheets=["B"], cells=cells)
+    assert edit(action="rename", sheet="Sheet1", name="In")["sheets"] == ["In", "B"]
+    r = call(ws, "read_cells", targets=["B!A1"], formulas=True)
+    assert r["formulas"]["B!A1"] == {"A1": "=In!B1"}
+    assert edit(action="move", sheet="B", position=1)["sheets"] == ["B", "In"]
+    for args, says in (
+        ({"action": "rename", "sheet": "B"}, "needs name"),
+        ({"action": "rename", "sheet": "B", "name": "In"}, "already exists"),
+        ({"action": "move", "sheet": "B", "position": 1.5}, "whole number"),
+        ({"action": "move", "sheet": "B", "position": 3}, "from 1 to 2"),
+        ({"action": "delete", "sheet": "Zed"}, "no such sheet"),
+    ):
+        with pytest.raises(ToolError, match=says):
+            edit(**args)
+    r = edit(action="delete", sheet="In")
+    assert r["sheets"] == ["B"] and "B!A1" in r["new_errors"]
+    with pytest.raises(ToolError, match="last sheet"):
+        edit(action="delete", sheet="B")
